@@ -160,9 +160,10 @@ const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null
 const TEAM_ID = 'hurbil_team';
 
 let sbUid = null, usersList = [], lastSeenDm = +(localStorage.getItem('hurbil_seen_dm') || 0),
+lastNotifDm = +(localStorage.getItem('hurbil_notif_dm') || 0),
 firstSync = true, askDelPlan = null, askDelReq = null, askDelThread = null, askDelStory = false, draftChat = "",
 editProf = false, storyReqId = null, storyIdx = 0, storyUploading = false, prevRoute = 'home',
-storyTimer = null, sendingReq = false;
+storyTimer = null, sendingReq = false, swReg = null;
 
 let db;
 try { db = JSON.parse(localStorage.getItem('hurbil3')); } catch (e) {}
@@ -198,17 +199,37 @@ const avImg = (u, sz = 44) => u?.avatar
   ? `<img src="${esc(u.avatar)}" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;border:2px solid var(--p);flex-shrink:0">`
   : `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--sb);color:var(--p);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.round(sz * .42)}px;flex-shrink:0">${esc((u?.name || '?')[0].toUpperCase())}</div>`;
 
-async function sendSysNotif(title, body, url = '/Hurbil/#reqs') {
-  if ('Notification' in window && Notification.permission === 'granted') {
-    try {
-      const reg = await navigator.serviceWorker?.getRegistration('/Hurbil/');
-      if (reg && reg.showNotification) {
-        await reg.showNotification(title, { body, icon: '/Hurbil/logo.png', badge: '/Hurbil/logo.png', vibrate: [200, 100, 200], data: { url } });
-        return;
-      }
-      new Notification(title, { body, icon: '/Hurbil/logo.png' });
-    } catch (e) {}
+async function ensureSW() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    if (swReg) return swReg;
+    swReg = await navigator.serviceWorker.register('/Hurbil/sw.js', { scope: '/Hurbil/' });
+    await navigator.serviceWorker.ready;
+    return swReg;
+  } catch (e) {
+    return null;
   }
+}
+
+async function sendSysNotif(title, body, url = '/Hurbil/#reqs') {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = {
+    body: body || '',
+    icon: '/Hurbil/logo.png',
+    badge: '/Hurbil/logo.png',
+    vibrate: [200, 100, 200],
+    tag: 'hurbil-' + Date.now(),
+    renotify: true,
+    data: { url }
+  };
+  try {
+    const reg = await ensureSW() || await navigator.serviceWorker?.getRegistration('/Hurbil/');
+    if (reg && reg.showNotification) {
+      await reg.showNotification(title, opts);
+      return;
+    }
+  } catch (e) {}
+  try { new Notification(title, opts); } catch (e) {}
 }
 
 function notifyUser(title, body, url = '/Hurbil/#reqs') {
@@ -216,8 +237,8 @@ function notifyUser(title, body, url = '/Hurbil/#reqs') {
   toast('🔔 ' + title + (body ? ': ' + body : ""));
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)(), o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.05;
-    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.12);
+    o.type = 'sine'; o.frequency.value = 880; g.gain.value = 0.06;
+    o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.14);
   } catch (e) {}
   sendSysNotif(title, body, url);
 }
@@ -293,9 +314,12 @@ async function syncCloud(fromTimer = false) {
 
       const { data: dms } = await sb.from('direct_messages').select('*').or(`sender_id.eq.${sbUid},receiver_id.eq.${sbUid}`).order('id', { ascending: true });
       if (dms) {
-        if (!firstSync && dms.length > dmList.length) {
-          const newest = dms[dms.length - 1];
-          if (newest && newest.receiver_id == sbUid) {
+        const incoming = dms.filter(m => m.receiver_id == sbUid && (m.id || 0) > lastNotifDm);
+        if (incoming.length) {
+          const newest = incoming[incoming.length - 1];
+          lastNotifDm = Math.max(...incoming.map(x => x.id || 0));
+          localStorage.setItem('hurbil_notif_dm', String(lastNotifDm));
+          if (!firstSync) {
             const isTeam = newest.sender_id == TEAM_ID;
             const inThatChat = (route == 'chat' && isTeam && mt == 'team') || (route == 'chat' && !isTeam && dmUser == newest.sender_id);
             if (!inThatChat) {
@@ -325,20 +349,21 @@ async function syncCloud(fromTimer = false) {
     if (allU) usersList = allU;
 
     const { data: rList } = await sb.from('requests').select('*').order('id', { ascending: false });
-    if (rList) {
-      const prevMine = myReqs();
+    if (rList !== null) {
       const cloudReqs = rList.map(r => {
         const d = (r.data && typeof r.data === 'object') ? r.data : {};
         return { ...d, id: r.id, user_id: r.user_id || d.user_id || null };
       }).filter(r => !db.delReqs.includes(String(r.id)));
 
-      const localOnlyReqs = (db.reqs || []).filter(lr => !db.delReqs.includes(String(lr.id)) && !cloudReqs.some(cr => String(cr.id) === String(lr.id)));
-      const mergedReqs = [...localOnlyReqs, ...cloudReqs];
-
-      if (!firstSync && sbUid) {
-        mergedReqs.filter(r => String(r.user_id) === String(sbUid)).forEach(nr => {
-          const oldR = prevMine.find(o => String(o.id) === String(nr.id));
-          if (oldR && oldR.st !== nr.st) {
+      if (sbUid) {
+        let savedStates = {};
+        try { savedStates = JSON.parse(localStorage.getItem('hurbil_req_states') || '{}'); } catch (e) {}
+        const nextStates = {};
+        cloudReqs.filter(r => String(r.user_id) === String(sbUid)).forEach(nr => {
+          const idKey = String(nr.id);
+          nextStates[idKey] = nr.st;
+          const prevSt = savedStates[idKey];
+          if (prevSt && prevSt !== nr.st) {
             if (nr.st === 'accepted') notifyUser(_('¡Solicitud aceptada!', 'Eskaera onartuta!'), svc(nr), '/Hurbil/#reqs');
             else if (nr.st === 'rejected') notifyUser(_('Solicitud rechazada', 'Eskaera baztertuta'), svc(nr), '/Hurbil/#reqs');
             else if (nr.st === 'assigned') notifyUser(_('Acompañante asignado', 'Laguntzailea esleituta'), nr.w || '', '/Hurbil/#reqs');
@@ -346,19 +371,19 @@ async function syncCloud(fromTimer = false) {
             else if (nr.st === 'done') notifyUser(_('Acompañamiento finalizado', 'Laguntza amaitu da'), `${_('PIN de Salida verificado a las', 'Irteera-PINa egiaztatuta:')} ${nr.endedAt || ''}`, '/Hurbil/#reqs');
           }
         });
+        try { localStorage.setItem('hurbil_req_states', JSON.stringify(nextStates)); } catch (e) {}
       }
-      db.reqs = mergedReqs;
+
+      db.reqs = cloudReqs;
     }
 
     const { data: pList } = await sb.from('plans').select('*');
     if (pList) {
       const storyRows = pList.filter(p => String(p.id).startsWith('story_')).map(p => p.data);
-      if (storyRows.length) {
-        const now = Date.now();
-        const validCloud = storyRows.filter(s => s && s.exp > now && !(db.delPlans || []).includes(String(s.id)));
-        const localOnly = (db.stories || []).filter(s => s && s.exp > now && !(db.delPlans || []).includes(String(s.id)) && !validCloud.some(c => c.id === s.id));
-        db.stories = [...validCloud, ...localOnly];
-      }
+      const now = Date.now();
+      const validCloud = storyRows.filter(s => s && s.exp > now && !(db.delPlans || []).includes(String(s.id)));
+      db.stories = validCloud;
+
       const mapped = pList.filter(p => !String(p.id).startsWith('story_')).map(p => ({ ...p.data, id: isNaN(+p.id) ? p.id : +p.id })).filter(p => !db.delPlans.includes(String(p.id)));
       if (!firstSync && sbUid) {
         mapped.filter(p => p.ownerId == sbUid && p.int && p.int.length).forEach(p => {
@@ -370,7 +395,7 @@ async function syncCloud(fromTimer = false) {
           });
         });
       }
-      if (mapped.length) db.plans = mapped;
+      db.plans = mapped;
     }
 
     db.plans = db.plans.filter(p => !db.delPlans.includes(String(p.id)));
@@ -534,7 +559,7 @@ function home() {
   tm = 'Aimar Fernandez, Ander Herrera, Eder Fernandez, Eidan Irastorza';
   return `${liveBanner}<div class="row" style="align-items:flex-start"><div class="grow"><h1>${t}</h1><p class="mut" style="margin:.3rem 0 .8rem">${sub}</p></div>${S(t + '. ' + sub)}</div>
   ${bt('pri', '🤝 ' + _('Pedir ayuda', 'Laguntza eskatu'), goAttr('help'))}
-  ${bt('soft', '📋 ' + _('Mis solicitudes', 'Nire eskaerak') + (isLoggedIn() ? ` (${mine.filter(r => !arch(r)).length})` : ''), goAttr('reqs'))}
+  ${bt('soft', '📋 ' + _('Mis solicitudes', 'Nire eskaerak') + (isLoggedIn() ? ` (${mine.length})` : ''), goAttr('reqs'))}
   ${bt('soft', '🏘️ ' + _('Comunidad y planes', 'Komunitatea eta planak'), goAttr('comm'), cc)}
   ${bt('soft', '👥 ' + _('Conoce a nuestro equipo', 'Ezagutu gure taldea'), goAttr('team'))}
   ${bt('soft', '📞 ' + _('Llamar', 'Deitu') + ': 644 270 017', 'href="tel:644270017"')}
@@ -577,7 +602,7 @@ function help() {
       ['bono', '🎟️', _('Recurrente · Bono 5 horas', 'Errepikakorra · 5 orduko bonoa'), _('97,50 € base (5 h a 19,50 €/h) + 19,50 € por hora extra', '97,50 € oinarria (5 h 19,50 €/orduko) + 19,50 € ordu gehigarriko')],
       ['month', '📅', _('Plan Mensual Hurbil', 'Hurbil Hileko Plana'), '216,00 € / ' + _('mes', 'hileko') + ' (12 h · 18,00 €/h)']
     ];
-    h = head('2 · ' + _('Modalidad y tarifas', 'Modalitatea eta tarifak'), _('Modalidad y tarifas', 'Modalitatea eta tarifak')) + modes.map(m => `<div style="margin:.55rem 0"><button class="opt ${w.plan == m[0] ? 'on' : ""}" style="width:100%" data-a="wplan" data-v="${m[0]}"><span class="ic">${m[1]}</span><div><div style="font-weight:800;font-size:1.05rem">${m[2]}</div><small class="mut" style="font-weight:600">${m[3]}</small></div></button></div>`).join("")
+    h = head('2 · ' + _('Modalidad y tarifas', 'Modalitatea eta tarifak'), _('Modalidad y tarifas', 'Modalidad y tarifas')) + modes.map(m => `<div style="margin:.55rem 0"><button class="opt ${w.plan == m[0] ? 'on' : ""}" style="width:100%" data-a="wplan" data-v="${m[0]}"><span class="ic">${m[1]}</span><div><div style="font-weight:800;font-size:1.05rem">${m[2]}</div><small class="mut" style="font-weight:600">${m[3]}</small></div></button></div>`).join("")
       + `<div class="est-box"><small class="mut">${est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(est.tot)}</div></div>`;
   }
   if (w.s == 3) {
@@ -626,7 +651,7 @@ function help() {
       + `<p style="margin:.3rem 0">👤 ${_('Trabajador', 'Langilea')}: ${_('Asignación automática', 'Esleipen automatikoa')}</p>`
       + `<p style="margin:.3rem 0">${w.who == 'fam' ? _('Para un familiar', 'Senide batentzat') : _('Para mí', 'Niretzat')}: ${esc(w.rName)} · ${esc(w.rPhone)}</p>`
       + `<p style="margin:.3rem 0">📍 ${esc(w.rAddr)}</p>`
-      + (w.rDo ? `<p style="margin:.2rem 0">${esc(w.rDo)}</p>` : "")
+      + (w.rDo ? `<p style="margin:.3rem 0">${esc(w.rDo)}</p>` : "")
       + (w.rNotes ? `<p class="mut" style="margin:.2rem 0">${esc(w.rNotes)}</p>` : "")
       + sesList.map(x => `<p style="margin:.3rem 0">📅 ${fd(x.d)} · ${esc(x.t)} (${x.h} h)</p>`).join("")
       + `<p style="font-size:1.25rem;margin:.4rem 0"><b>${fmt(est.tot)}</b></p></div>`
@@ -675,7 +700,7 @@ function reqs() {
   }
   const mine = myReqs();
   const vis = mine.filter(r => !arch(r)), ar = mine.filter(arch), jp = db.plans.filter(p => p.prop && p.m.includes(fn()));
-  return back() + head(_('Mis solicitudes', 'Nire eskaerak')) + (vis.length + jp.length ? vis.map(rcard).join("") + jp.map(jcard).join("") : `<div class="card"><p>${_('Aún no tienes solicitudes.', 'Oraindik ez duzu eskaerarik.')}</p><a class="btn" href="#help" data-a="go" data-v="help">${_('Pedir ayuda', 'Laguntza eskatu')}</a></div>`) + (ar.length ? `<details class="card"><summary><b>${_('Archivo de citas finalizadas', 'Amaitutako hitzorduen artxiboa')} (${ar.length})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.4rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ''}</span><button class="btn g" style="min-height:36px;padding:.2rem .65rem;color:var(--r);border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">🗑️</button></div>`).join("")}</details>` : "");
+  return back() + head(_('Mis solicitudes', 'Nire eskaerak')) + (vis.length + jp.length ? vis.map(rcard).join("") + jp.map(jcard).join("") : (!ar.length ? `<div class="card"><p>${_('Aún no tienes solicitudes.', 'Oraindik ez duzu eskaerarik.')}</p><a class="btn" href="#help" data-a="go" data-v="help">${_('Pedir ayuda', 'Laguntza eskatu')}</a></div>` : "")) + (ar.length ? `<details class="card" ${!vis.length ? 'open' : ''}><summary><b>${_('Archivo de citas finalizadas', 'Amaitutako hitzorduen artxiboa')} (${ar.length})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ''}</span><button class="btn g" style="min-height:36px;padding:.2rem .65rem;color:var(--r);border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">🗑️</button></div>`).join("")}</details>` : "");
 }
 
 const msgs = (a, me) => `<div class="msgs">${a.map(m => `<div class="m ${m.n == me || m.f == 'u' ? 'me' : ""}"><div>${m.n ? `<b>${esc(m.n)}:</b> ` : ""}${esc(m.t)}</div>${S((m.n ? m.n + ': ' : "") + m.t)}</div>`).join("")}</div>`;
@@ -944,17 +969,21 @@ function act(el) {
     case 'notif': {
       if ('Notification' in window && Notification.permission === 'granted') {
         db.notif = db.notif === 0 ? 1 : 0;
-        toast(db.notif ? _('Avisos activados', 'Abisuak aktibatuta') : _('Avisos silenciados', 'Abisuak isilduta'));
+        if (db.notif) {
+          ensureSW().then(() => notifyUser('Hurbil', _('Avisos activados en este dispositivo', 'Abisuak aktibatuta gailu honetan')));
+        } else {
+          toast(_('Avisos silenciados', 'Abisuak isilduta'));
+        }
         break;
       }
-      if (!('Notification' in window)) { toast(_('Tu navegador no soporta notificaciones.', 'Zure nabigatzaileak ez ditu jakinarazpenak onartzen.')); break; }
+      if (!('Notification' in window)) { toast(_('En iPhone: pulsa Compartir y Añadir a pantalla de inicio primero.', 'iPhonen: sakatu Partekatu eta Gehitu hasierako pantailan lehenik.')); break; }
       Notification.requestPermission().then(async p => {
         if (p === 'granted') {
           db.notif = 1;
-          try { await navigator.serviceWorker?.register('/Hurbil/sw.js'); } catch (e) {}
+          await ensureSW();
           notifyUser('Hurbil', _('Notificaciones activadas correctamente', 'Jakinarazpenak behar bezala aktibatu dira'));
         } else {
-          toast(_('Permiso de notificaciones denegado en el navegador.', 'Jakinarazpen baimena ukatuta nabigatzailean.'));
+          toast(_('Permiso denegado. Actívalo en los ajustes del navegador.', 'Baimena ukatuta. Aktibatu nabigatzailearen ezarpenetan.'));
         }
         save(); render();
       });
@@ -1111,8 +1140,10 @@ function act(el) {
       db.reqs = db.reqs.filter(x => String(x.id) !== rid);
       save();
       if (sb) {
-        sb.from('requests').delete().eq('id', rid).then(() => {});
-        if (!isNaN(+rid)) sb.from('requests').delete().eq('id', +rid).then(() => {});
+        sb.from('requests').delete().eq('id', rid).then(({ error }) => {
+          if (error && !isNaN(+rid)) sb.from('requests').delete().eq('id', +rid).then(() => syncCloud());
+          else syncCloud();
+        });
       }
       toast(_('Solicitud eliminada', 'Eskaera ezabatuta'));
       break;
@@ -1126,8 +1157,10 @@ function act(el) {
       db.plans = db.plans.filter(x => String(x.id) !== pid);
       save();
       if (sb) {
-        sb.from('plans').delete().eq('id', pid).then(() => {});
-        if (!isNaN(+pid)) sb.from('plans').delete().eq('id', +pid).then(() => {});
+        sb.from('plans').delete().eq('id', pid).then(({ error }) => {
+          if (error && !isNaN(+pid)) sb.from('plans').delete().eq('id', +pid).then(() => syncCloud());
+          else syncCloud();
+        });
       }
       toast(_('Plan eliminado definitivamente', 'Plana behin betiko ezabatuta'));
       break;
@@ -1315,13 +1348,14 @@ document.addEventListener('keydown', e => {
   }
   if (e.key == 'Enter' && e.target.closest('.send,.ig-bar') && e.target.tagName == 'INPUT') e.target.parentElement.querySelector('button').click();
 });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && (sbUid || admOk)) syncCloud(false);
+});
 addEventListener('hashchange', () => { stopSay(); go(location.hash.slice(1) || 'home'); render(); });
 render();
+ensureSW();
 syncCloud();
-setInterval(() => { if (sbUid || admOk) syncCloud(true); }, 6000);
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/Hurbil/sw.js').catch(() => {});
-}
+setInterval(() => { if (sbUid || admOk) syncCloud(true); }, 4000);
 function endSplash() {
   const sp = document.getElementById('splash');
   if (!sp || sp.dataset.done) return;
