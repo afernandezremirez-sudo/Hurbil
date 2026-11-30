@@ -123,6 +123,20 @@ body.easy .adv{display:none}
 @media(max-width:520px){.ct{flex-wrap:wrap;margin-left:0}.mb{padding:.9rem 3.2rem;font-size:1.1rem}h1{font-size:1.6rem}.pin-grid{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 </style>
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function(OneSignal) {
+    await OneSignal.init({
+      appId: "d3951a02-b5b0-4a1b-8aca-0defe454a860",
+      serviceWorkerParam: { scope: "/Hurbil/" },
+      serviceWorkerPath: "Hurbil/OneSignalSDKWorker.js",
+      notifyButton: {
+        enable: true
+      }
+    });
+  });
+</script>
 </head>
 <body>
 <div id="splash" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center;transition:opacity .5s">
