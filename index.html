@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>Hurbil · Siempre cerca de ti</title>
-<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=8">
+<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=10">
 <link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <meta name="theme-color" content="#2D5373">
@@ -119,7 +122,11 @@ body.hc .m div{border:1px solid #FFE600}
 .pin-box.out{border-color:var(--s)}
 .pin-num{display:block;font-size:1.85rem;font-weight:800;letter-spacing:.18em;color:var(--p);margin:.15rem 0}
 .pin-box.out .pin-num{color:var(--s)}
-.sec-title{font-size:1.1rem;font-weight:800;margin:1.1rem 0 .4rem;padding-bottom:.35rem;border-bottom:2px solid var(--sbd);display:flex;align-items:center;justify-content:space-between}
+.sec-box{border-radius:18px;padding:.8rem .9rem;margin:1rem 0;border:2px solid var(--bd);background:var(--c)}
+.sec-box.acc{border-color:var(--s);background:#F3F9F5}
+.sec-box.pen{border-color:#CBD5E1;background:#F8FAFC}
+body.hc .sec-box{background:#000}
+.sec-title{font-size:1.12rem;font-weight:800;margin:0 0 .6rem;padding-bottom:.45rem;border-bottom:1px solid var(--bd);display:flex;align-items:center;justify-content:space-between;gap:.5rem}
 body.easy .btn,body.easy .opt{font-size:1.3rem;padding:1.1rem 1.4rem}
 body.easy .adv{display:none}
 @media (max-width:520px){.ct{flex-wrap:wrap;margin-left:0}.mb{padding:.9rem 3.2rem;font-size:1.1rem}h1{font-size:1.6rem}.pin-grid{grid-template-columns:1fr}}
@@ -134,7 +141,7 @@ window.killSplash = function() {
 </head>
 <body>
 <div id="splash" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center">
-  <video id="splash-vid" src="/Hurbil/intro.mp4?v=8" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
+  <video id="splash-vid" src="/Hurbil/intro.mp4?v=10" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
   <button type="button" onclick="window.killSplash()" style="position:fixed;bottom:1.5rem;right:1.5rem;background:#2D5373;color:#fff;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:800;font-size:1.05rem;z-index:10000;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)">Saltar ></button>
 </div>
 <script>
@@ -172,19 +179,27 @@ const localDateStr = (addDays = 0) => {
 };
 const d0 = localDateStr;
 
-const parseLocalTs = (dStr, tStr) => {
-  const [y, m, d] = String(dStr || "").split('-').map(Number);
-  const [hh, mm] = String(tStr || '00:00').split(':').map(Number);
-  if (!y || !m || !d) return NaN;
-  return new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0).getTime();
+const minTimeForToday = () => {
+  const x = new Date(Date.now() + 60 * 60 * 1000);
+  const hh = String(x.getHours()).padStart(2, '0');
+  const mm = String(x.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
 };
 
-// Mínimo 1 hora (60 minutos) de antelación desde el momento actual
+const parseLocalTs = (dStr, tStr) => {
+  const ds = String(dStr || "").trim();
+  const ts = String(tStr || "").trim();
+  const dp = ds.split('-').map(Number);
+  const tp = ts.split(':').map(Number);
+  if (dp.length !== 3 || !dp[0] || !dp[1] || !dp[2] || tp.length < 2 || isNaN(tp[0]) || isNaN(tp[1])) return NaN;
+  return new Date(dp[0], dp[1] - 1, dp[2], tp[0], tp[1], 0, 0).getTime();
+};
+
+// Mínimo estricto de 60 minutos desde el instante actual
 const isSlotValid = (dStr, tStr) => {
-  if (!dStr || !tStr) return false;
   const ts = parseLocalTs(dStr, tStr);
   if (isNaN(ts)) return false;
-  return ts >= (Date.now() + 3600000);
+  return ts >= (Date.now() + 60 * 60 * 1000);
 };
 
 function seed() {
@@ -389,7 +404,6 @@ async function syncCloud(fromTimer = false) {
       db.u.on = 0;
     }
 
-    // Sincronización estricta: lo que se borra en Administración desaparece también aquí
     const { data: rList, error: rErr } = await sb.from('requests').select('*').order('id', { ascending: false });
     if (!rErr && Array.isArray(rList)) {
       const cloudReqs = rList.map(r => {
@@ -409,8 +423,8 @@ async function syncCloud(fromTimer = false) {
             if (nr.st === 'accepted') notifyUser(_('¡Solicitud aceptada!', 'Eskaera onartuta!'), svc(nr), '/Hurbil/#reqs');
             else if (nr.st === 'rejected') notifyUser(_('Solicitud rechazada', 'Eskaera baztertuta'), svc(nr), '/Hurbil/#reqs');
             else if (nr.st === 'assigned') notifyUser(_('Acompañante asignado', 'Laguntzailea esleituta'), nr.w || "", '/Hurbil/#reqs');
-            else if (nr.st === 'ongoing') notifyUser(_('¡Acompañamiento iniciado!', 'Laguntza hasi da!'), `${nr.w || _('Tu acompañante', 'Zure laguntzailea')} ${__('ha introducido el PIN de Entrada', 'Sarrera-PINa sartu du')} (${nr.startedAt || ""})`, '/Hurbil/#reqs');
-            else if (nr.st === 'done') notifyUser(_('Acompañamiento finalizado', 'Laguntza amaitu da'), `${__('PIN de Salida verificado a las', 'Irteera-PINa egiaztatuta:')} ${nr.endedAt || ""}`, '/Hurbil/#reqs');
+            else if (nr.st === 'ongoing') notifyUser(_('¡Acompañamiento iniciado!', 'Laguntza hasi da!'), `${nr.w || _('Tu acompañante', 'Zure laguntzailea')} ${_('ha introducido el PIN de Entrada', 'Sarrera-PINa sartu du')} (${nr.startedAt || ""})`, '/Hurbil/#reqs');
+            else if (nr.st === 'done') notifyUser(_('Acompañamiento finalizado', 'Laguntza amaitu da'), `${_('PIN de Salida verificado a las', 'Irteera-PINa egiaztatuta:')} ${nr.endedAt || ""}`, '/Hurbil/#reqs');
           }
         });
         try { localStorage.setItem('hurbil_req_states', JSON.stringify(nextStates)); } catch (e) {}
@@ -555,7 +569,6 @@ const toast = m => {
 const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString(db.lang == 'eu' ? 'eu' : 'es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "";
 const sesH = a => (Array.isArray(a) ? a : []).reduce((s, x) => s + (+x.h || 0), 0);
 
-// Formato de cabecera de día tipo Instagram para el chat
 const formatChatDayLabel = isoStr => {
   if (!isoStr) return "";
   const dt = new Date(isoStr);
@@ -634,7 +647,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v10</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -712,14 +725,14 @@ function help() {
     const friends = acceptedFriends();
     const joinModes = [
       ['solo', '👤', _('Solo para mí (21 €/h)', 'Niretzat bakarrik (21 €/h)'), _('Servicio individual privado con tu acompañante Hurbil.', 'Banakako zerbitzu pribatua zure Hurbil laguntzailearekin.')],
-      ['open', '🌍', _('Solo, pero abierta a que alguien se una', 'Bakarrik, baina norbait batzeko irekia'), _('Empieza en 21 €/h y se envía ya a Hurbil. Si alguien de Comunidad se une antes de que Hurbil la acepte, pasa a 16 €/h cada uno.', '21 €/h-an hasten da eta Hurbilera bidaltzen da. Hurbilek onartu aurretik norbait batzen bada, 16 €/h izango da bakoitzarentzat.')],
-      ['friend', '🤝', _('Con un seguidor / amigo concreto (16 €/h)', 'Jarraitzaile / lagun zehatz batekin (16 €/h)'), _('Elige directamente con qué amigo quieres compartir el servicio.', 'Aukeratu zuzenean zein lagunekin partekatu nahi duzun zerbitzua.')]
+      ['open', '🌍', _('Abierta en Comunidad y planes (16 €/h si alguien se une)', 'Komunitatea eta planetan irekia (16 €/h norbait batzen bada)'), _('Se publica en Comunidad y planes para que cualquier persona o seguidor pueda darle a "Me interesa" y unirse antes de que Hurbil la acepte.', 'Komunitatea eta planetan argitaratzen da edozeinek edo jarraitzaileek "Interesatzen zait" sakatu eta batzeko Hurbilek onartu aurretik.')],
+      ['friend', '🤝', _('Con un seguidor concreto (16 €/h)', 'Jarraitzaile zehatz batekin (16 €/h)'), _('Elige tú directamente con qué seguidor específico quieres compartir el servicio.', 'Aukeratu zuzenean zein jarraitzaile zehatzekin partekatu nahi duzun zerbitzua.')]
     ];
 
     let friendPicker = "";
     if (w.joinMode === 'friend') {
       friendPicker = friends.length
-        ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><label for="wfriend">${_('Elige con quién hacerla', 'Aukeratu norekin egin')}</label><select id="wfriend" data-a="wfriend"><option value="">${_('Selecciona un seguidor...', 'Aukeratu jarraitzaile bat...')}</option>${friends.map(f => `<option value="${esc(f.id)}" ${String(w.friendId) === String(f.id) ? 'selected' : ''}>${esc(f.name)} (${esc(f.username || '')})</option>`).join('')}</select></div>`
+        ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><label for="wfriend">${_('Elige con qué seguidor hacerlo', 'Aukeratu zein jarraitzailerekin egin')}</label><select id="wfriend" data-a="wfriend"><option value="">${_('Selecciona un seguidor...', 'Aukeratu jarraitzaile bat...')}</option>${friends.map(f => `<option value="${esc(f.id)}" ${String(w.friendId) === String(f.id) ? 'selected' : ''}>${esc(f.name)} (${esc(f.username || '')})</option>`).join('')}</select></div>`
         : `<div class="confirm-box"><p style="margin:0 0 .5rem;font-weight:800">${_('Aún no tienes seguidores mutuos aceptados.', 'Oraindik ez duzu onartutako jarraitzailerik.')}</p><button type="button" class="btn g" data-a="go" data-v="comm">👥 ${_('Ir a Comunidad para seguir personas', 'Joan Komunitatera pertsonak jarraitzeko')}</button></div>`;
     }
 
@@ -738,14 +751,17 @@ function help() {
   if (w.s == 4) {
     const R0 = w.addTo ? db.reqs.find(x => String(x.id) === String(w.addTo)) : null;
     const slotOk = isSlotValid(w.sd, w.st);
-    const timeWarn = (w.sd && w.st && !slotOk)
-      ? `<div id="slot-warn" class="confirm-box" style="margin:.6rem 0"><p style="margin:0;font-weight:800">⏰ ${_('El servicio debe pedirse con al menos 1 hora de antelación respecto a la hora actual.', 'Zerbitzua uneko ordua baino gutxienez ordubete lehenago eskatu behar da.')}</p></div>`
-      : `<div id="slot-warn" class="confirm-box" style="margin:.6rem 0;display:none"><p style="margin:0;font-weight:800">⏰ ${_('El servicio debe pedirse con al menos 1 hora de antelación respecto a la hora actual.', 'Zerbitzua uneko ordua baino gutxienez ordubete lehenago eskatu behar da.')}</p></div>`;
+    const minT = (w.sd === d0(0)) ? minTimeForToday() : "";
+    const minHint = (w.sd === d0(0))
+      ? `<small class="mut" style="display:block;margin-top:.25rem">⏰ ${_('Para hoy, la hora mínima disponible es las', 'Gaurko gutxieneko ordua hau da:')} <b>${minT}</b> (1 h ${_('de antelación', 'lehenago')}).</small>`
+      : "";
+    const timeWarn = `<div id="slot-warn" class="confirm-box" style="margin:.6rem 0;display:${(w.sd && w.st && !slotOk) ? 'block' : 'none'}"><p style="margin:0;font-weight:800">⛔ ${_('Hora no válida: debes pedir el servicio con al menos 1 hora de antelación respecto a la hora actual.', 'Ordu baliogabea: zerbitzua uneko ordua baino gutxienez ordubete lehenago eskatu behar duzu.')}${minT ? ` (${_('Mínimo hoy', 'Gutxienez gaur')}: ${minT})` : ""}</p></div>`;
 
     if (w.plan == 'normal' && !R0) {
       h = head('4 · ' + _('Fecha, horario y precio', 'Data, ordutegia eta prezioa'), _('Fecha, horario y precio', 'Data, ordutegia eta prezioa'))
         + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" data-f="w.sd" value="${esc(w.sd)}">`
-        + `<label for="st">${_('Hora (mín. 1 hora de antelación)', 'Ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" data-f="w.st" value="${esc(w.st)}">`
+        + `<label for="st">${_('Hora (mín. 1 hora de antelación)', 'Ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" ${minT ? `min="${minT}"` : ""} data-f="w.st" value="${esc(w.st)}">`
+        + minHint
         + timeWarn
         + `<label for="sh">${_('Duración (horas)', 'Iraupena (orduak)')}</label><input id="sh" type="number" min="1" max="24" data-f="w.sh" value="${esc(w.sh)}">`
         + `<div class="est-box"><small class="mut">${est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(est.tot)}</div></div>`;
@@ -756,7 +772,8 @@ function help() {
         + `<div class="card"><p style="margin:0 0 .5rem">${px}</p><div class="bar"><i style="width:${Math.min(100, used / baseH * 100)}%"></i></div></div>`
         + `<div class="card"><h3 style="margin-top:0">${_('Añadir día y horas', 'Gehitu eguna eta orduak')}</h3>`
         + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" data-f="w.sd" value="${esc(w.sd)}">`
-        + `<label for="st">${_('Hora de inicio (mín. 1 hora de antelación)', 'Hasiera-ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" data-f="w.st" value="${esc(w.st)}">`
+        + `<label for="st">${_('Hora de inicio (mín. 1 hora de antelación)', 'Hasiera-ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" ${minT ? `min="${minT}"` : ""} data-f="w.st" value="${esc(w.st)}">`
+        + minHint
         + timeWarn
         + `<label for="sh">${_('Duración de este día (horas)', 'Egun honetako iraupena (orduak)')}</label><input id="sh" type="number" min="1" max="12" data-f="w.sh" value="${esc(w.sh)}">`
         + `<button id="btn-adds" class="btn s" style="width:100%;margin-top:.9rem" data-a="adds" ${slotOk && (+w.sh >= 1) ? "" : 'disabled'}>+ ${_('Añadir esta cita al plan', 'Gehitu hitzordu hau planera')}</button></div>`
@@ -772,9 +789,9 @@ function help() {
     const totH = w.plan == 'normal' ? Math.max(1, +w.sh || 1) : Math.max(w.plan == 'bono' ? 5 : 12, sesH(w.ses));
     const friendObj = w.joinMode === 'friend' ? usersList.find(u => String(u.id) === String(w.friendId)) : null;
     const modeLbl = w.joinMode === 'friend'
-      ? `🤝 ${_('Con amigo', 'Lagunarekin')}: ${friendObj?.name || ''}`
+      ? `🤝 ${_('Con seguidor concreto', 'Jarraitzaile zehatz batekin')}: ${friendObj?.name || ''}`
       : w.joinMode === 'open'
-        ? `🌍 ${_('Abierta a que alguien se una (baja a 16 €/h si se une)', 'Norbait batzeko irekia (16 €/h-ra jaisten da batzen bada)')}`
+        ? `🌍 ${_('Abierta en Comunidad y planes (baja a 16 €/h si alguien se une)', 'Komunitatea eta planetan irekia (16 €/h-ra jaisten da batzen bada)')}`
         : `👤 ${_('Solo para mí (individual)', 'Niretzat bakarrik (banakakoa)')}`;
     const sm = `${c[1][L()]}. ${subTxt || ""}. ${planLbl}. ${sesList.map(sl).join(', ')}. ${_('Total', 'Guztira')} ${fmt(est.tot)}`;
     h = head('5 · ' + _('Revisión y envío', 'Berrikuspena eta bidalketa'), _('Revisión y envío', 'Berrikuspena eta bidalketa'))
@@ -825,7 +842,7 @@ function rcard(r) {
   const modeTag = r.companionName
     ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🤝 ${_('Compartida con', 'Partekatuta')}: ${esc(r.cli)} + ${esc(r.companionName)} (16 €/h)</span></p>`
     : (r.joinMode === 'open' && r.st === 'pending'
-      ? `<p><span class="bd">🌍 ${_('Abierta en Comunidad (si alguien se une antes de que Hurbil acepte, baja a 16 €/h)', 'Komunitatean irekita (Hurbilek onartu aurretik norbait batzen bada, 16 €/h-ra jaisten da)')}</span></p>`
+      ? `<p><span class="bd">🌍 ${_('Abierta en Comunidad y planes (si alguien se une antes de que Hurbil acepte, baja a 16 €/h)', 'Komunitatea eta planetan irekia (Hurbilek onartu aurretik norbait batzen bada, 16 €/h-ra jaisten da)')}</span></p>`
       : "");
 
   return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ""}${svc(r)}</h3>${S(t)}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join("")}<p>${sesH(r.ses)}/${r.hTot} h · <b>${fmt(r.tot)}</b></p><p>${esc(r.addr)}</p>${modeTag}<p><span class="bd" style="${r.w ? 'border-color:var(--s);color:var(--s)' : ''}">${s}</span>${r.w ? ' · <b>👤 ' + esc(r.w) + '</b>' : ""}</p>${storyUi}${pin}${r.bono ? `${left > 0 ? `<p class="mut">${_('Te quedan', 'Geratzen zaizkizu')} ${left} h ${_('por asignar', 'esleitzeko')}</p>` : ""}<button class="btn g" data-a="addto" data-id="${r.id}">+ ${_('Añadir cita', 'Hitzordua gehitu')}</button>` : ""}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">💬 ${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${delUi}${e}</article>`;
@@ -850,13 +867,16 @@ function reqs() {
   const mine = myReqs();
   const vis = mine.filter(r => !arch(r)), ar = mine.filter(arch), jp = myJointPlans();
 
-  // División: 1) Aceptadas y encargadas a un trabajador vs 2) Pendientes de aceptar o asignar
+  // División clara:
+  // 1) Aceptadas y encargadas a un trabajador
+  // 2) Pendientes de aceptar o asignar trabajador
   const isAcceptedWithWorker = r => ['accepted', 'assigned', 'ongoing'].includes(r.st) && !!(r.w && r.w.trim());
   const acceptedReqs = vis.filter(isAcceptedWithWorker);
   const pendingReqs = vis.filter(r => !isAcceptedWithWorker(r));
 
-  const acceptedPlans = jp.filter(p => p.prop && p.prop.st === 'accepted' && !!(p.wWorker && p.wWorker.trim()));
-  const pendingPlans = jp.filter(p => !(p.prop && p.prop.st === 'accepted' && !!(p.wWorker && p.wWorker.trim())));
+  const isPlanAcceptedWithWorker = p => p.prop && p.prop.st === 'accepted' && !!(p.wWorker && p.wWorker.trim());
+  const acceptedPlans = jp.filter(isPlanAcceptedWithWorker);
+  const pendingPlans = jp.filter(p => !isPlanAcceptedWithWorker(p));
 
   const totalCount = vis.length + jp.length;
   const acceptedCount = acceptedReqs.length + acceptedPlans.length;
@@ -868,15 +888,17 @@ function reqs() {
     return body + `<div class="card"><p>${_('Aún no tienes solicitudes.', 'Oraindik ez duzu eskaerarik.')}</p><a class="btn" href="#help" data-a="go" data-v="help">${_('Pedir ayuda', 'Laguntza eskatu')}</a></div>`;
   }
 
-  body += `<div class="sec-title" style="color:var(--s)"><span>✅ ${_('Aceptadas y con trabajador asignado', 'Onartuak eta langilea esleituta')}</span><span class="bd">${acceptedCount}</span></div>`;
-  body += acceptedCount
-    ? acceptedReqs.map(rcard).join("") + acceptedPlans.map(jcard).join("")
-    : `<div class="card"><p class="mut" style="margin:0">${_('Todavía no tienes ninguna solicitud aceptada con trabajador asignado.', 'Oraindik ez duzu langilea esleituta duen eskaera onarturik.')}</p></div>`;
+  body += `<section class="sec-box acc"><div class="sec-title" style="color:var(--s)"><span>✅ ${_('Aceptadas y con trabajador asignado', 'Onartuak eta langilea esleituta')}</span><span class="bd" style="border-color:var(--s);color:var(--s)">${acceptedCount}</span></div>`
+    + (acceptedCount
+      ? acceptedReqs.map(rcard).join("") + acceptedPlans.map(jcard).join("")
+      : `<p class="mut" style="margin:.2rem 0">${_('Todavía no tienes ninguna solicitud aceptada con trabajador asignado.', 'Oraindik ez duzu langilea esleituta duen eskaera onarturik.')}</p>`)
+    + `</section>`;
 
-  body += `<div class="sec-title"><span>⏳ ${_('Pendientes de aceptar o asignar', 'Onartzeko edo esleitzeko zain')}</span><span class="bd">${pendingCount}</span></div>`;
-  body += pendingCount
-    ? pendingReqs.map(rcard).join("") + pendingPlans.map(jcard).join("")
-    : `<div class="card"><p class="mut" style="margin:0">${_('No tienes solicitudes pendientes.', 'Ez duzu eskaerarik zain.')}</p></div>`;
+  body += `<section class="sec-box pen"><div class="sec-title"><span>⏳ ${_('Pendientes de aceptar o asignar', 'Onartzeko edo esleitzeko zain')}</span><span class="bd">${pendingCount}</span></div>`
+    + (pendingCount
+      ? pendingReqs.map(rcard).join("") + pendingPlans.map(jcard).join("")
+      : `<p class="mut" style="margin:.2rem 0">${_('No tienes solicitudes pendientes.', 'Ez duzu eskaerarik zain.')}</p>`)
+    + `</section>`;
 
   if (ar.length) {
     body += `<details class="card" style="margin-top:1rem" ${!totalCount ? 'open' : ""}><summary><b>📁 ${_('Archivo de citas finalizadas', 'Amaitutako hitzorduen artxiboa')} (${ar.length})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ""}</span><button class="btn g" style="min-height:36px;padding:.2rem .6rem;color:var(--r);border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">🗑️</button></div>`).join("")}</details>`;
@@ -951,7 +973,7 @@ function comm() {
         const isMine = String(r.user_id) === String(sbUid);
         const isInt = (r.int || []).includes(sbUid);
         const wStr = (r.ses || []).map(sl).join(', ');
-        return `<article class="card"><div class="row" style="justify-content:space-between"><div class="row">${avImg(ow, 42)}<div><b>${esc(ow.name)}</b> <span class="mut">${esc(ow.username || "")}</span></div></div>${S(svc(r) + '. ' + wStr)}</div><p style="margin:.6rem 0 .2rem;font-size:1.1rem"><b>${esc(svc(r))}</b>${r.rDo ? ' · ' + esc(r.rDo) : ''}</p><p class="mut">📅 ${esc(wStr)} · ${r.hTot || 1} h · 📍 ${esc(r.addr || 'Bilbao')}</p><div style="margin:.6rem 0"><span class="tag">🤝 ${_('Solicitud abierta (baja a 16,00 €/h por persona si os unís)', 'Eskaera irekia (16,00 €/h pertsonako batzen bazarete)')}</span></div>${isMine ? `<p class="mut">${[...new Set(r.int || [])].length} ${_('interesados · Visible hasta que Hurbil la acepte', 'interesatu · Ikusgai Hurbilek onartu arte')}</p>` : `<button class="btn ${isInt ? 'g' : 's'}" style="margin-top:.5rem" data-a="rint" data-v="${r.id}">${isInt ? '✓ ' + _('Me interesa enviado (cancelar)', 'Interesa bidalita (ezeztatu)') : '🤝 ' + _('Unirme antes de que Hurbil acepte', 'Batu Hurbilek onartu aurretik')}</button>`}</article>`;
+        return `<article class="card"><div class="row" style="justify-content:space-between"><div class="row">${avImg(ow, 42)}<div><b>${esc(ow.name)}</b> <span class="mut">${esc(ow.username || "")}</span></div></div>${S(svc(r) + '. ' + wStr)}</div><p style="margin:.6rem 0 .2rem;font-size:1.1rem"><b>${esc(svc(r))}</b>${r.rDo ? ' · ' + esc(r.rDo) : ''}</p><p class="mut">📅 ${esc(wStr)} · ${r.hTot || 1} h · 📍 ${esc(r.addr || 'Bilbao')}</p><div style="margin:.6rem 0"><span class="tag">🤝 ${_('Solicitud abierta (baja a 16,00 €/h por persona si os unís)', 'Eskaera irekia (16,00 €/h pertsonako batzen bazarete)')}</span></div>${isMine ? `<p class="mut">${[...new Set(r.int || [])].length} ${_('interesados · Visible hasta que Hurbil la acepte', 'interesatu · Ikusgai Hurbilek onartu arte')}</p>` : `<button class="btn ${isInt ? 'g' : 's'}" style="margin-top:.5rem" data-a="rint" data-v="${r.id}">${isInt ? '✓ ' + _('Me interesa enviado (cancelar)', 'Interesa bidalita (ezeztatu)') : '🤝 ' + _('Me interesa · Unirme (16 €/h)', 'Interesatzen zait · Batu (16 €/h)')}</button>`}</article>`;
       }).join("");
     }
 
@@ -1226,7 +1248,7 @@ function act(el) {
     case 'wpay': w.pay = el.value; break;
     case 'adds': {
       if (!isSlotValid(w.sd, w.st) || (+w.sh < 1)) {
-        toast(_('El servicio debe pedirse con al menos 1 hora de antelación.', 'Zerbitzua gutxienez ordubete lehenago eskatu behar da.'));
+        toast(_('El servicio debe pedirse con al menos 1 hora de antelación respecto a la hora actual.', 'Zerbitzua uneko ordua baino gutxienez ordubete lehenago eskatu behar da.'));
         return;
       }
       w.ses.push({ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) });
@@ -1479,13 +1501,20 @@ function act(el) {
       return;
     }
     case 'pv': w.s--; break;
-    case 'nx': w.s++; break;
+    case 'nx': {
+      if (w.s === 4 && w.plan === 'normal' && !isSlotValid(w.sd, w.st)) {
+        toast(_('Debes elegir una hora con al menos 1 hora de antelación respecto a la hora actual.', 'Uneko ordua baino gutxienez ordubete lehenago aukeratu behar duzu.'));
+        return;
+      }
+      w.s++;
+      break;
+    }
     case 'ok': {
       if (sendingReq) return;
       if (!isLoggedIn()) { toast(_('Inicia sesión primero.', 'Hasi saioa lehenik.')); go('prof'); break; }
       const sesListCheck = w.plan == 'normal' ? [{ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }] : w.ses;
       if (!sesListCheck.length || !sesListCheck.every(x => isSlotValid(x.d, x.t))) {
-        toast(_('La cita debe tener al menos 1 hora de antelación.', 'Hitzorduak gutxienez ordubeteko aurrerapena izan behar du.'));
+        toast(_('La cita debe tener al menos 1 hora de antelación respecto a la hora actual.', 'Hitzorduak uneko ordua baino gutxienez ordubeteko aurrerapena izan behar du.'));
         break;
       }
       sendingReq = true; render();
@@ -1598,6 +1627,28 @@ function act(el) {
   save(); render();
 }
 
+function syncStep4Ui() {
+  const n = $('#nx');
+  if (n) n.disabled = !ok();
+  const bAdd = $('#btn-adds');
+  if (bAdd) bAdd.disabled = !(isSlotValid(w.sd, w.st) && (+w.sh >= 1));
+  const sw = $('#slot-warn');
+  if (sw) sw.style.display = (w.sd && w.st && !isSlotValid(w.sd, w.st)) ? 'block' : 'none';
+  const stInp = $('#st');
+  if (stInp) {
+    if (w.sd === d0(0)) stInp.setAttribute('min', minTimeForToday());
+    else stInp.removeAttribute('min');
+  }
+  const eb = document.querySelector('.est-box');
+  if (eb && w.s == 4) {
+    const est = estCalc();
+    const sm = eb.querySelector('small');
+    const vl = eb.querySelector('.est-val');
+    if (sm) sm.textContent = est.sub;
+    if (vl) vl.textContent = fmt(est.tot);
+  }
+}
+
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
   if (!el) return;
@@ -1606,6 +1657,12 @@ document.addEventListener('click', e => {
   act(el);
 });
 document.addEventListener('change', e => {
+  const p = e.target.dataset.f;
+  if (p) {
+    const k = p.split('.'), l = k.pop();
+    k.reduce((o, x) => o[x] = o[x] || {}, X)[l] = e.target.value;
+    if (p.startsWith('w.')) syncStep4Ui();
+  }
   const el = e.target.closest('[data-a]');
   if (el && (el.tagName == 'SELECT' || (el.tagName == 'INPUT' && el.type != 'checkbox'))) act(el);
 });
@@ -1614,22 +1671,7 @@ document.addEventListener('input', e => {
   if (!p) return;
   const k = p.split('.'), l = k.pop();
   k.reduce((o, x) => o[x] = o[x] || {}, X)[l] = e.target.value;
-  if (p.startsWith('w.')) {
-    const n = $('#nx');
-    if (n) n.disabled = !ok();
-    const bAdd = $('#btn-adds');
-    if (bAdd) bAdd.disabled = !(isSlotValid(w.sd, w.st) && (+w.sh >= 1));
-    const sw = $('#slot-warn');
-    if (sw) sw.style.display = (w.sd && w.st && !isSlotValid(w.sd, w.st)) ? 'block' : 'none';
-    const eb = document.querySelector('.est-box');
-    if (eb && w.s == 4) {
-      const est = estCalc();
-      const sm = eb.querySelector('small');
-      const vl = eb.querySelector('.est-val');
-      if (sm) sm.textContent = est.sub;
-      if (vl) vl.textContent = fmt(est.tot);
-    }
-  }
+  if (p.startsWith('w.')) syncStep4Ui();
 });
 
 setInterval(() => syncCloud(true), 4000);
