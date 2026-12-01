@@ -71,9 +71,7 @@ const toast = m => { const e = document.getElementById('toast'); if (!e) return;
 const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 async function sbFetch(path, opts = {}) {
-  const sep = path.includes('?') ? '&' : '?';
-  const url = SB_URL + '/rest/v1/' + path + (opts.method && opts.method !== 'GET' ? '' : sep + '_t=' + Date.now());
-  const res = await fetch(url, {
+  const res = await fetch(SB_URL + '/rest/v1/' + path, {
     method: opts.method || 'GET',
     cache: 'no-store',
     headers: {
