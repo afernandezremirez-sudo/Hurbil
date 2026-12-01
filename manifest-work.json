@@ -1,0 +1,21 @@
+{
+  "name": "Hurbil Trabajadores",
+  "short_name": "Hurbil Work",
+  "start_url": "/Hurbil/trabajadores.html",
+  "scope": "/Hurbil/",
+  "display": "standalone",
+  "background_color": "#447458",
+  "theme_color": "#447458",
+  "icons": [
+    {
+      "src": "/Hurbil/logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/Hurbil/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
