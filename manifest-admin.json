@@ -1,0 +1,21 @@
+{
+  "name": "Hurbil Admin",
+  "short_name": "Hurbil Admin",
+  "start_url": "/Hurbil/admin.html",
+  "scope": "/Hurbil/",
+  "display": "standalone",
+  "background_color": "#2D5373",
+  "theme_color": "#2D5373",
+  "icons": [
+    {
+      "src": "/Hurbil/logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/Hurbil/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
