@@ -4,11 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hurbil Trabajadores</title>
-<link rel="manifest" href="/Hurbil/manifest-work.json">
-<link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
-<meta name="apple-mobile-web-app-title" content="Hurbil Trabajadores">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#447458">
 <style>
 :root{--bg:#F6F7F5;--c:#fff;--bd:#E2E8F0;--p:#2D5373;--s:#447458;--sb:#EBF1F6;--sbd:#D6E2EC;--t:#1E293B;--r:#C0463F;--m:#64748B}
@@ -59,6 +55,10 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 <div id="toast" hidden></div>
 
 <script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+}
+
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
@@ -67,13 +67,15 @@ const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acomp
 const ST = { pending: 'Pendiente', accepted: 'Aceptada', rejected: 'Rechazada', assigned: 'Asignada', ongoing: 'En curso', done: 'Completada' };
 
 const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
 const toast = m => { const e = document.getElementById('toast'); if (!e) return; e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
 const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 async function sbFetch(path, opts = {}) {
-  const res = await fetch(SB_URL + '/rest/v1/' + path, {
+  const sep = path.includes('?') ? '&' : '?';
+  const url = SB_URL + '/rest/v1/' + path + (opts.method && opts.method !== 'GET' ? '' : sep + '_t=' + Date.now());
+  const res = await fetch(url, {
     method: opts.method || 'GET',
+    cache: 'no-store',
     headers: {
       'apikey': SB_KEY,
       'Authorization': 'Bearer ' + SB_KEY,
@@ -246,7 +248,7 @@ function render() {
       pinUi = `<p style="color:var(--s);font-weight:800">✅ Completado (${esc(r.startedAt || '')} – ${esc(r.endedAt || '')})</p>`;
     } else if (r.st === 'ongoing') {
       pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde las ${esc(r.startedAt || '')}</p>
-        <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin ? checkReqPin('${r.id}','out') : ''">Finalizar</button></div>`;
+        <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkReqPin('${r.id}','out')">Finalizar</button></div>`;
     } else {
       pinUi = `<div class="row" style="margin-top:.6rem"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Entrada (4 dígitos)" value="${esc(pinDrafts[kIn] || '')}" oninput="pinDrafts['${kIn}']=this.value"><button type="button" class="btn s" onclick="checkReqPin('${r.id}','in')">Iniciar servicio</button></div>`;
     }
