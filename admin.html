@@ -322,7 +322,7 @@ function render() {
       else if (r.st === 'done') timeBadge = `<p style="color:var(--s);font-weight:800;margin:.3rem 0">✅ Completado (${esc(r.startedAt || '-')} – ${esc(r.endedAt || '-')})</p>`;
       return `<div class="card">
         <div class="row" style="justify-content:space-between"><span class="bd ${r.st === 'done' ? 'ok' : ''}">${ST[r.st] || r.st}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delReq('${r.id}')">🗑️</button></div>
-        <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
+        <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(r.cli || 'Cliente')}${r.companionName ? ' + ' + esc(r.companionName) : ''}</b> · ${esc(r.phone || '')}</p>
         <p style="margin:.2rem 0">${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''} · <b>${r.hTot || 1} h</b> · <b>${fmt(r.tot)}</b></p>
         <p class="mut" style="margin:.2rem 0">📍 ${esc(r.addr || '')}</p>
         <p class="mut" style="margin:.2rem 0">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
