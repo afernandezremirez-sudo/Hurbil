@@ -401,16 +401,18 @@ async function syncCloud(fromTimer = false) {
     }
 
     const { data: rList } = await sb.from('requests').select('*').order('id', { ascending: false });
-    if (rList !== null) {
+    if (Array.isArray(rList)) {
       const cloudReqs = rList.map(r => {
         const d = (r.data && typeof r.data === 'object') ? r.data : {};
         return { ...d, id: r.id, user_id: r.user_id || d.user_id || null };
       }).filter(r => !db.delReqs.includes(String(r.id)));
+      const localUnsynced = (db.reqs || []).filter(lr => lr._localOnly && !cloudReqs.some(cr => String(cr.pin) === String(lr.pin)));
+      const mergedReqs = [...localUnsynced, ...cloudReqs];
       if (sbUid) {
         let savedStates = {};
         try { savedStates = JSON.parse(localStorage.getItem('hurbil_req_states') || '{}'); } catch (e) {}
         const nextStates = {};
-        cloudReqs.filter(r => String(r.user_id) === String(sbUid)).forEach(nr => {
+        mergedReqs.filter(r => String(r.user_id) === String(sbUid)).forEach(nr => {
           const idKey = String(nr.id);
           nextStates[idKey] = nr.st;
           const prevSt = savedStates[idKey];
@@ -424,7 +426,7 @@ async function syncCloud(fromTimer = false) {
         });
         try { localStorage.setItem('hurbil_req_states', JSON.stringify(nextStates)); } catch (e) {}
       }
-      db.reqs = cloudReqs;
+      db.reqs = mergedReqs;
     }
 
     const { data: pList } = await sb.from('plans').select('*');
@@ -504,8 +506,8 @@ const myReqs = () => {
   return (db.reqs || []).filter(r => {
     if (db.delReqs.includes(String(r.id))) return false;
     if (r.user_id && String(r.user_id) === String(sbUid)) return true;
-    if (!r.user_id && uEmail && String(r.phone || "").trim().toLowerCase() === uEmail) return true;
-    if (!r.user_id && uName && String(r.cli || "").trim().toLowerCase() === uName) return true;
+    if (uEmail && String(r.phone || "").trim().toLowerCase() === uEmail) return true;
+    if (uName && String(r.cli || "").trim().toLowerCase() === uName) return true;
     return false;
   });
 };
@@ -1284,7 +1286,8 @@ function act(el) {
         tot: +est.tot.toFixed(2),
         st: 'pending',
         pin: pins.pin,
-        pinOut: pins.pinOut
+        pinOut: pins.pinOut,
+        _localOnly: true
       };
       db.reqs.unshift(reqObj);
       let sharedPlan = null;
@@ -1311,17 +1314,25 @@ function act(el) {
       (async () => {
         try {
           if (sb && sbUid) {
-            const { data: ins } = await sb.from('requests').insert({ user_id: sbUid, data: reqObj }).select('id').single();
-            if (ins?.id) reqObj.id = ins.id;
+            const { data: ins, error: insErr } = await sb.from('requests').insert({ user_id: sbUid, data: reqObj }).select('id').single();
+            if (insErr) {
+              console.error('Error guardando solicitud en Supabase:', insErr);
+              toast('Aviso Supabase: ' + insErr.message);
+            } else if (ins?.id) {
+              reqObj.id = ins.id;
+              delete reqObj._localOnly;
+              save();
+            }
             if (sharedPlan) await sb.from('plans').upsert({ id: sharedPlan.id, data: sharedPlan });
           }
-        } catch (e) {}
+        } catch (e) {
+          console.error(e);
+        }
         sendingReq = false;
         Object.assign(w, W0());
         toast(sharedPlan ? _('Solicitud enviada y publicada en Comunidad.', 'Eskaera bidalita eta Komunitatean argitaratuta.') : _('Solicitud enviada. Tus PIN de Entrada y Salida ya están listos.', 'Eskaera bidalita. Zure Sarrera eta Irteera PINak prest daude.'));
         go('reqs');
         render();
-        syncCloud();
       })();
       return;
     }
