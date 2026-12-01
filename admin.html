@@ -51,7 +51,7 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
     <label for="pw">Contraseña</label>
     <input id="pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')loginAdmin()">
     <p id="pw-err" style="color:var(--r);font-weight:800;display:none">Contraseña incorrecta</p>
-    <button type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginAdmin()">Entrar al panel</button>
+    <button id="btn-login" type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginAdmin()">Entrar al panel</button>
   </div>
 </main>
 <div id="toast" hidden></div>
@@ -65,7 +65,6 @@ const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
-const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
 const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Ayuda con el móvil y trámites', 'Otro servicio'];
 const ST = { pending: 'Pendiente de asignar', accepted: 'Aceptada', rejected: 'Rechazada', assigned: 'Acompañante asignado', ongoing: 'En curso', done: 'Completada' };
 const PST = { draft: 'Esperando aceptación de ambos', sent: 'Pendiente de Hurbil', accepted: 'Aceptado por Hurbil', rejected: 'Rechazado por Hurbil', cancelled: 'Cancelado' };
@@ -93,7 +92,7 @@ async function sbFetch(path, opts = {}) {
   return data;
 }
 
-let ok = false, err = false, tab = 'reqs', sendingReply = false;
+let ok = false, err = false, tab = 'reqs', sendingReply = false, checkingLogin = false;
 try { ok = localStorage.getItem('hurbil_adm') === '1'; } catch (e) {}
 let reqs = [], plans = [], users = [], teamMsgs = [], drafts = {}, dbErr = "";
 let lastSnap = "", userBusyUntil = 0;
@@ -116,19 +115,37 @@ function genPins() {
   return { pin: p1, pinOut: p2 };
 }
 
-window.loginAdmin = function() {
+window.loginAdmin = async function() {
+  if (checkingLogin) return;
   const inp = document.getElementById('pw');
-  if (inp && inp.value.trim() === 'hurbil2026') {
-    ok = true;
-    err = false;
-    try { localStorage.setItem('hurbil_adm', '1'); } catch (e) {}
-    userBusyUntil = 0;
-    render();
-    loadAll(true);
-  } else {
-    err = true;
+  const btn = document.getElementById('btn-login');
+  const pw = inp ? inp.value.trim() : '';
+  if (!pw) return;
+  checkingLogin = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Comprobando...'; }
+  try {
+    const valid = await sbFetch('rpc/verify_staff_pin', {
+      method: 'POST',
+      body: { p_role: 'admin', p_pin: pw }
+    });
+    if (valid === true) {
+      ok = true;
+      err = false;
+      try { localStorage.setItem('hurbil_adm', '1'); } catch (e) {}
+      userBusyUntil = 0;
+      render();
+      loadAll(true);
+    } else {
+      err = true;
+      const pe = document.getElementById('pw-err');
+      if (pe) { pe.textContent = 'Contraseña incorrecta'; pe.style.display = 'block'; }
+    }
+  } catch (e) {
     const pe = document.getElementById('pw-err');
-    if (pe) pe.style.display = 'block';
+    if (pe) { pe.textContent = 'Error de conexión: ' + e.message; pe.style.display = 'block'; }
+  } finally {
+    checkingLogin = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Entrar al panel'; }
   }
 };
 
@@ -278,8 +295,8 @@ function render() {
       <h2>Acceso Administración</h2>
       <label for="pw">Contraseña</label>
       <input id="pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')loginAdmin()">
-      ${err ? `<p style="color:var(--r);font-weight:800">Contraseña incorrecta</p>` : ""}
-      <button type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginAdmin()">Entrar al panel</button>
+      <p id="pw-err" style="color:var(--r);font-weight:800;display:${err ? 'block' : 'none'}">Contraseña incorrecta</p>
+      <button id="btn-login" type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginAdmin()">Entrar al panel</button>
     </div>`;
     return;
   }
@@ -363,7 +380,7 @@ function render() {
     }).join('') : `<div class="card"><p class="mut">No hay mensajes para el equipo Hurbil.</p></div>`;
   } else {
     body += `<div class="card"><h3>Cuentas registradas (${users.length})</h3>${users.map(u => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><div><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span><br><small class="mut">${esc(u.contact || '')} · ${esc(u.addr || 'Bilbao')}</small></div><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delUser('${u.id}')">🗑️</button></div>`).join('')}</div>
-    <div class="card"><h3>PIN de Trabajadores</h3>${W.map(n => `<p>${n}: <b>${WP[n]}</b></p>`).join('')}</div>`;
+    <div class="card"><h3>Equipo de Trabajadores</h3>${W.map(n => `<p>• <b>${n}</b></p>`).join('')}<small class="mut">Los PINs de acceso están protegidos en Supabase (tabla staff_secrets).</small></div>`;
   }
   app.innerHTML = body;
 }
