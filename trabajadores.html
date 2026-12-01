@@ -25,7 +25,7 @@ main{max-width:640px;margin:auto;padding:1rem 1rem 5rem}
 .btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.75rem 1.2rem;font:inherit;font-weight:800;min-height:48px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
-input,select{font:inherit;width:100%;padding:.75rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:48px}
+input,select{font:inherit;font-size:16px;width:100%;padding:.75rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:48px}
 label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 .box{background:var(--sb);border-radius:14px;padding:.9rem;margin-top:.8rem}
 .bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
@@ -39,8 +39,9 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 <div id="toast" hidden></div>
 <script>
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
-const SB_KEY = 'sb_publishable_ll16eY2egVrjwMzbDqrs0Q_2EK05T2C';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
+
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
 const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
 const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Ayuda con el móvil y trámites', 'Otro servicio'];
@@ -48,12 +49,32 @@ const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': 
 const toast = m => { const e = document.getElementById('toast'); e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
 
 let wk = sessionStorage.getItem('hurbil_wk') || "", selW = W[0], reqs = [];
+let lastSnap = "", userBusyUntil = 0;
 
-async function loadReqs() {
-  if (!wk) { render(); return; }
+const markBusy = () => { userBusyUntil = Date.now() + 4000; };
+document.addEventListener('pointerdown', markBusy, true);
+document.addEventListener('focusin', markBusy, true);
+document.addEventListener('input', markBusy, true);
+
+const isTyping = () => {
+  if (Date.now() < userBusyUntil) return true;
+  const ae = document.activeElement;
+  return ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName);
+};
+
+async function loadReqs(force = false) {
+  if (!wk) {
+    if (force) render();
+    return;
+  }
   const { data } = await sb.from('requests').select('*').order('id', { ascending: false });
-  if (data) reqs = data.map(r => ({ ...(r.data || {}), id: r.id }));
-  if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
+  const nextReqs = data ? data.map(r => ({ ...(r.data || {}), id: r.id })) : reqs;
+  const snap = JSON.stringify(nextReqs);
+  reqs = nextReqs;
+  if (force || (snap !== lastSnap && !isTyping())) {
+    lastSnap = snap;
+    render();
+  }
 }
 
 async function checkPinIn(id) {
@@ -62,9 +83,10 @@ async function checkPinIn(id) {
   if (!r || !r.pin || val !== String(r.pin)) { toast('PIN de Entrada incorrecto'); return; }
   r.st = 'ongoing';
   r.startedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  userBusyUntil = 0;
   await sb.from('requests').update({ data: r }).eq('id', r.id);
   toast('Entrada fichada correctamente');
-  loadReqs();
+  loadReqs(true);
 }
 
 async function checkPinOut(id) {
@@ -74,9 +96,10 @@ async function checkPinOut(id) {
   r.st = 'done';
   r.endedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   r.doneAt = Date.now();
+  userBusyUntil = 0;
   await sb.from('requests').update({ data: r }).eq('id', r.id);
   toast('Salida fichada · Servicio finalizado');
-  loadReqs();
+  loadReqs(true);
 }
 
 function render() {
@@ -86,7 +109,7 @@ function render() {
     app.innerHTML = `<div class="card"><h2>Acceso Trabajadores</h2>
       <label for="wn">Trabajador</label><select id="wn" onchange="selW=this.value">${W.map(n => `<option ${selW === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
       <label for="wp">PIN de acceso (4 dígitos)</label><input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')document.getElementById('wbtn').click()">
-      <button id="wbtn" class="btn s" style="width:100%;margin-top:1rem" onclick="const n=document.getElementById('wn').value,p=document.getElementById('wp').value;if(p===WP[n]){wk=n;sessionStorage.setItem('hurbil_wk',n);loadReqs()}else{toast('PIN incorrecto')}">Entrar</button>
+      <button id="wbtn" class="btn s" style="width:100%;margin-top:1rem" onclick="const n=document.getElementById('wn').value,p=document.getElementById('wp').value;if(p===WP[n]){wk=n;sessionStorage.setItem('hurbil_wk',n);userBusyUntil=0;loadReqs(true)}else{toast('PIN incorrecto')}">Entrar</button>
     </div>`;
     return;
   }
@@ -100,8 +123,8 @@ function render() {
     : `<div class="box" style="background:#EFF5F1;border:2px solid var(--s)"><p style="margin:0 0 .4rem;font-weight:800;color:var(--s)">🟢 En curso desde las ${esc(r.startedAt || '')}</p><label style="margin-top:0">🔑 2. Introduce el PIN de Salida para cerrar</label><div class="row"><input id="out_${r.id}" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:130px;text-align:center;font-weight:800;font-size:1.25rem"><button class="btn grow" onclick="checkPinOut('${r.id}')">✓ Fichar salida</button></div></div>`}
   </div>`).join('') : `<div class="card"><p class="mut">No tienes servicios pendientes asignados ahora.</p></div>`);
 }
-setInterval(loadReqs, 4000);
-loadReqs();
+setInterval(() => loadReqs(false), 5000);
+loadReqs(true);
 </script>
 </body>
 </html>
