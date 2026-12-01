@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hurbil Trabajadores</title>
+<link rel="manifest" href="/Hurbil/manifest-work.json">
+<link rel="apple-touch-icon" href="/Hurbil/logo.png">
+<link rel="icon" type="image/png" href="/Hurbil/logo.png">
+<meta name="apple-mobile-web-app-title" content="Hurbil Work">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#447458">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#F6F7F5;--c:#fff;--bd:#E2E8F0;--p:#2D5373;--s:#447458;--sb:#EBF1F6;--sbd:#D6E2EC;--t:#1E293B;--r:#C0463F;--m:#64748B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 Nunito,system-ui,sans-serif}
+header{background:var(--s);color:#fff;padding:.8rem 1rem;position:sticky;top:0;z-index:5}
+.hw{max-width:640px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+main{max-width:640px;margin:auto;padding:1rem 1rem 5rem}
+.card{background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:1.1rem;margin:.8rem 0;box-shadow:0 1px 4px #1e293b0f}
+.row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.75rem 1.2rem;font:inherit;font-weight:800;min-height:48px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn.s{background:var(--s);border-color:var(--s)}
+.btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
+input,select{font:inherit;width:100%;padding:.75rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:48px}
+label{font-weight:800;display:block;margin:.6rem 0 .25rem}
+.box{background:var(--sb);border-radius:14px;padding:.9rem;margin-top:.8rem}
+.bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
+.mut{color:var(--m)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:1.5rem;background:var(--t);color:#fff;padding:.75rem 1.2rem;border-radius:1rem;z-index:20;font-weight:800}
+</style>
+</head>
+<body>
+<header><div class="hw"><div class="row"><img src="/Hurbil/logo.png" style="width:38px;height:38px;border-radius:9px;background:#fff;padding:2px"><div><b>Hurbil · Trabajadores</b><br><small style="opacity:.9">Fichaje y servicios asignados</small></div></div><div id="top-act"></div></div></header>
+<main id="app"></main>
+<div id="toast" hidden></div>
+<script>
+const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
+const SB_KEY = 'sb_publishable_ll16eY2egVrjwMzbDqrs0Q_2EK05T2C';
+const sb = window.supabase.createClient(SB_URL, SB_KEY);
+const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
+const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
+const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Ayuda con el móvil y trámites', 'Otro servicio'];
+const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const toast = m => { const e = document.getElementById('toast'); e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
+
+let wk = sessionStorage.getItem('hurbil_wk') || "", selW = W[0], reqs = [];
+
+async function loadReqs() {
+  if (!wk) { render(); return; }
+  const { data } = await sb.from('requests').select('*').order('id', { ascending: false });
+  if (data) reqs = data.map(r => ({ ...(r.data || {}), id: r.id }));
+  if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
+}
+
+async function checkPinIn(id) {
+  const r = reqs.find(x => String(x.id) === String(id));
+  const val = (document.getElementById('in_' + id)?.value || "").trim();
+  if (!r || !r.pin || val !== String(r.pin)) { toast('PIN de Entrada incorrecto'); return; }
+  r.st = 'ongoing';
+  r.startedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  await sb.from('requests').update({ data: r }).eq('id', r.id);
+  toast('Entrada fichada correctamente');
+  loadReqs();
+}
+
+async function checkPinOut(id) {
+  const r = reqs.find(x => String(x.id) === String(id));
+  const val = (document.getElementById('out_' + id)?.value || "").trim();
+  if (!r || !r.pinOut || val !== String(r.pinOut)) { toast('PIN de Salida incorrecto'); return; }
+  r.st = 'done';
+  r.endedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  r.doneAt = Date.now();
+  await sb.from('requests').update({ data: r }).eq('id', r.id);
+  toast('Salida fichada · Servicio finalizado');
+  loadReqs();
+}
+
+function render() {
+  document.getElementById('top-act').innerHTML = wk ? `<button class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="wk='';sessionStorage.removeItem('hurbil_wk');render()">Salir</button>` : "";
+  const app = document.getElementById('app');
+  if (!wk) {
+    app.innerHTML = `<div class="card"><h2>Acceso Trabajadores</h2>
+      <label for="wn">Trabajador</label><select id="wn" onchange="selW=this.value">${W.map(n => `<option ${selW === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <label for="wp">PIN de acceso (4 dígitos)</label><input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')document.getElementById('wbtn').click()">
+      <button id="wbtn" class="btn s" style="width:100%;margin-top:1rem" onclick="const n=document.getElementById('wn').value,p=document.getElementById('wp').value;if(p===WP[n]){wk=n;sessionStorage.setItem('hurbil_wk',n);loadReqs()}else{toast('PIN incorrecto')}">Entrar</button>
+    </div>`;
+    return;
+  }
+  const mine = reqs.filter(r => r.w === wk && r.st !== 'done' && r.st !== 'rejected');
+  app.innerHTML = `<p><b>👤 ${esc(wk)}</b></p>` + (mine.length ? mine.map(r => `<div class="card">
+    <div class="row" style="justify-content:space-between"><h3>${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''}</h3><span class="bd">${r.st === 'ongoing' ? '🟢 En curso' : 'Asignado'}</span></div>
+    <p><b>${esc(r.cli || '')}</b> · ${esc(r.phone || '')}</p>
+    <p>📍 ${esc(r.addr || '')}</p>
+    <p class="mut">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
+    ${r.st !== 'ongoing' ? `<div class="box"><label style="margin-top:0">🔑 1. Introduce el PIN de Entrada del cliente</label><div class="row"><input id="in_${r.id}" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:130px;text-align:center;font-weight:800;font-size:1.25rem"><button class="btn s grow" onclick="checkPinIn('${r.id}')">▶ Fichar entrada</button></div></div>`
+    : `<div class="box" style="background:#EFF5F1;border:2px solid var(--s)"><p style="margin:0 0 .4rem;font-weight:800;color:var(--s)">🟢 En curso desde las ${esc(r.startedAt || '')}</p><label style="margin-top:0">🔑 2. Introduce el PIN de Salida para cerrar</label><div class="row"><input id="out_${r.id}" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:130px;text-align:center;font-weight:800;font-size:1.25rem"><button class="btn grow" onclick="checkPinOut('${r.id}')">✓ Fichar salida</button></div></div>`}
+  </div>`).join('') : `<div class="card"><p class="mut">No tienes servicios pendientes asignados ahora.</p></div>`);
+}
+setInterval(loadReqs, 4000);
+loadReqs();
+</script>
+</body>
+</html>
