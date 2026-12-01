@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hurbil · Siempre cerca de ti</title>
-<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=5">
+<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=6">
 <link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <meta name="theme-color" content="#2D5373">
@@ -68,7 +68,7 @@ body.hc .confirm-box{background:#1a1a00}
 .bar{display:flex;height:10px;background:var(--bd);border-radius:9px;overflow:hidden}
 .bar i.f{background:var(--p)}
 .bar i{display:block;height:100%;background:var(--s)}
-input,textarea,select{font:inherit;width:100%;padding:.75rem .9rem;border:1px solid var(--sbd);border-radius:14px;background:var(--c);color:var(--t);min-height:50px}
+input,textarea,select{font:inherit;font-size:16px;width:100%;padding:.75rem .9rem;border:1px solid var(--sbd);border-radius:14px;background:var(--c);color:var(--t);min-height:50px}
 input:focus,textarea:focus,button:focus-visible,a:focus-visible,select:focus{outline:3px solid var(--p);outline-offset:2px}
 label{font-weight:800;display:block;margin:.75rem 0 .3rem}
 .fab{position:fixed;right:1rem;bottom:1rem;display:flex;flex-direction:column;gap:.5rem;z-index:6}
@@ -110,7 +110,7 @@ body.hc .m div{border:1px solid #FFE600}
 .ig-them{align-self:flex-start;display:flex;align-items:flex-end;gap:.5rem;max-width:82%}
 .ig-bubble{background:#efefef;color:#111827;padding:.65rem .95rem;border-radius:20px 20px 20px 4px;font-size:.96rem;line-height:1.35}
 .ig-bar{display:flex;align-items:center;gap:.5rem;margin-top:.75rem;background:#fff;padding:.3rem .4rem .3rem 1rem;border-radius:999px;border:1px solid #dbdbdb}
-.ig-bar input{border:none;background:transparent;flex:1;padding:.35rem 0;outline:none;font-size:.96rem;min-height:38px}
+.ig-bar input{border:none;background:transparent;flex:1;padding:.35rem 0;outline:none;font-size:16px;min-height:38px}
 .ig-send{background:none;border:0;color:#0095f6;font-weight:800;font-size:.96rem;padding:.4rem .75rem;min-height:38px}
 .ig-send:hover{color:#1877f2}
 .pin-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.5rem 0}
@@ -132,23 +132,18 @@ window.killSplash = function() {
 </head>
 <body>
 <div id="splash" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center">
-<video id="splash-vid" src="/Hurbil/intro.mp4?v=5" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
+<video id="splash-vid" src="/Hurbil/intro.mp4?v=6" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
 <button type="button" onclick="window.killSplash()" style="position:fixed;bottom:1.5rem;right:1.5rem;background:#2D5373;color:#fff;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:800;font-size:1.05rem;z-index:10000;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)">Saltar ›</button>
 </div>
 <script>
 (function() {
-  var h = (location.hash || "").replace('#', '').toLowerCase();
-  if (h === 'admin' || h === 'work') {
-    window.killSplash();
-  } else {
-    var v = document.getElementById('splash-vid');
-    if (v) {
-      v.muted = true;
-      var p = v.play();
-      if (p && p.catch) p.catch(function() { window.killSplash(); });
-    }
-    setTimeout(window.killSplash, 4000);
+  var v = document.getElementById('splash-vid');
+  if (v) {
+    v.muted = true;
+    var p = v.play();
+    if (p && p.catch) p.catch(function() { window.killSplash(); });
   }
+  setTimeout(window.killSplash, 4000);
 })();
 </script>
 <header id="hd"></header>
@@ -175,14 +170,15 @@ function seed() {
   };
 }
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
-const SB_KEY = 'sb_publishable_ll16eY2egVrjwMzbDqrs0Q_2EK05T2C';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null;
 const TEAM_ID = 'hurbil_team';
 let sbUid = null, usersList = [], lastSeenDm = +(localStorage.getItem('hurbil_seen_dm') || 0),
 lastNotifDm = +(localStorage.getItem('hurbil_notif_dm') || 0),
 firstSync = true, askDelPlan = null, askDelReq = null, askDelThread = null, askDelStory = false, draftChat = "",
 editProf = false, storyReqId = null, storyIdx = 0, storyUploading = false, prevRoute = 'home',
-storyTimer = null, sendingReq = false, swReg = null, busyPlanIds = new Set();
+storyTimer = null, sendingReq = false, swReg = null, busyPlanIds = new Set(),
+userBusyUntil = 0, lastCloudSnap = "";
 let db;
 try { db = JSON.parse(localStorage.getItem('hurbil3')); } catch (e) {}
 if (!db || typeof db !== 'object' || !db.u) db = seed();
@@ -192,7 +188,14 @@ db.delStories = db.delStories || [];
 db.stories = db.stories || [];
 db.reqs = Array.isArray(db.reqs) ? db.reqs : [];
 db.plans = Array.isArray(db.plans) ? db.plans : seed().plans;
+
+const markUserBusy = () => { userBusyUntil = Date.now() + 4000; };
+document.addEventListener('pointerdown', markUserBusy, true);
+document.addEventListener('focusin', markUserBusy, true);
+document.addEventListener('input', markUserBusy, true);
+
 const isUserTyping = () => {
+  if (Date.now() < userBusyUntil) return true;
   const ae = document.activeElement;
   return ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName);
 };
@@ -219,7 +222,7 @@ async function ensureSW() {
   if (!('serviceWorker' in navigator)) return null;
   try {
     if (swReg) return swReg;
-    swReg = await navigator.serviceWorker.register('/Hurbil/sw.js?v=5', { scope: '/Hurbil/' });
+    swReg = await navigator.serviceWorker.register('/Hurbil/sw.js?v=6', { scope: '/Hurbil/' });
     await navigator.serviceWorker.ready;
     return swReg;
   } catch (e) {
@@ -307,7 +310,6 @@ function genTwoPins(existingReqs) {
 async function syncCloud(fromTimer = false) {
   if (!sb || (fromTimer && isUserTyping()) || sendingReq) return;
   try {
-    // 1. Cargar TODOS los perfiles públicos primero siempre
     const { data: allU } = await sb.from('profiles').select('*');
     if (Array.isArray(allU)) usersList = allU;
 
@@ -453,7 +455,11 @@ async function syncCloud(fromTimer = false) {
     db.reqs = db.reqs.filter(r => !db.delReqs.includes(String(r.id)));
     firstSync = false;
     try { localStorage.setItem('hurbil3', JSON.stringify(db)); } catch (e) {}
-    if (!isUserTyping() && route !== 'story' && !sayBtn) render();
+    const cloudSnap = JSON.stringify({ usersList, folRows, dmList, teamMsgs, reqs: db.reqs, plans: db.plans, stories: db.stories });
+    if (!isUserTyping() && route !== 'story' && !sayBtn && (!fromTimer || cloudSnap !== lastCloudSnap)) {
+      lastCloudSnap = cloudSnap;
+      render();
+    }
   } catch (e) {
     console.error('syncCloud error:', e);
   }
@@ -528,7 +534,7 @@ const go = r => {
     toast(_('Crea una cuenta o inicia sesión para solicitar o ver tus servicios.', 'Sortu kontu bat edo hasi saioa zerbitzuak eskatzeko edo ikusteko.'));
     r = 'prof';
   }
-  stopSay(); clearTimeout(storyTimer); route = r;
+  stopSay(); clearTimeout(storyTimer); route = r; userBusyUntil = 0;
   if (r === 'comm') syncCloud();
   try { history.replaceState(null, "", '#' + (r == 'home' ? "" : r)); } catch (e) {}
   scrollTo(0, 0);
@@ -1170,7 +1176,7 @@ function act(el) {
     }
     case 'send': {
       const t = draftChat.trim(); if (!t) return;
-      draftChat = "";
+      draftChat = ""; userBusyUntil = 0;
       if (v.startsWith('dm:')) {
         const peerId = v.slice(3);
         if (sb && sbUid) {
@@ -1209,7 +1215,7 @@ function act(el) {
       open(`https://wa.me/${phone(db.u.fam) || ""}?text=${m}`, '_blank', 'noopener'); return;
     }
     case 'prof': {
-      editProf = false; save();
+      editProf = false; userBusyUntil = 0; save();
       toast(_('Datos guardados.', 'Datuak gordeta.'));
       break;
     }
@@ -1222,6 +1228,7 @@ function act(el) {
     }
     case 'auth': {
       if (!sb) { toast(_('Sin conexión con el servidor.', 'Zerbitzariarekin konexiorik gabe.')); return; }
+      userBusyUntil = 0;
       if (v == 'c') {
         const em = db.u.contact.trim(), pw = db.u.pass;
         if (!db.u.name.trim() || !em || pw.length < 6) { toast(_('Rellena nombre, correo válido y contraseña (mín. 6 caracteres).', 'Bete izena, baliozko posta eta pasahitza (gutxienez 6 karaktere).')); return; }
