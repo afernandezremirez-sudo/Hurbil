@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hurbil · Siempre cerca de ti</title>
-<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=7">
+<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=8">
 <link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <meta name="theme-color" content="#2D5373">
@@ -106,6 +106,7 @@ body.hc .m div{border:1px solid #FFE600}
 .ig-story-tap div{flex:1;cursor:pointer}
 .ig-story-bot{position:relative;z-index:3;padding:1.5rem 1.1rem 1.3rem;background:linear-gradient(0deg,rgba(0,0,0,.88) 0%,rgba(0,0,0,0) 100%);text-align:center}
 .ig-feed{max-height:440px;min-height:240px;overflow-y:auto;display:flex;flex-direction:column;gap:.45rem;padding:.6rem .3rem;background:#fff;border-radius:12px}
+.ig-day-sep{align-self:center;background:#f1f5f9;color:#64748b;font-size:.75rem;font-weight:800;padding:.25rem .75rem;border-radius:999px;margin:.55rem 0 .25rem}
 .ig-me{align-self:flex-end;max-width:78%;background:linear-gradient(135deg,#3797f0,#5851db);color:#fff;padding:.65rem .95rem;border-radius:20px 20px 4px 20px;font-size:.96rem;line-height:1.35;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .ig-them{align-self:flex-start;display:flex;align-items:flex-end;gap:.5rem;max-width:82%}
 .ig-bubble{background:#efefef;color:#111827;padding:.65rem .95rem;border-radius:20px 20px 20px 4px;font-size:.96rem;line-height:1.35}
@@ -118,6 +119,7 @@ body.hc .m div{border:1px solid #FFE600}
 .pin-box.out{border-color:var(--s)}
 .pin-num{display:block;font-size:1.85rem;font-weight:800;letter-spacing:.18em;color:var(--p);margin:.15rem 0}
 .pin-box.out .pin-num{color:var(--s)}
+.sec-title{font-size:1.1rem;font-weight:800;margin:1.1rem 0 .4rem;padding-bottom:.35rem;border-bottom:2px solid var(--sbd);display:flex;align-items:center;justify-content:space-between}
 body.easy .btn,body.easy .opt{font-size:1.3rem;padding:1.1rem 1.4rem}
 body.easy .adv{display:none}
 @media (max-width:520px){.ct{flex-wrap:wrap;margin-left:0}.mb{padding:.9rem 3.2rem;font-size:1.1rem}h1{font-size:1.6rem}.pin-grid{grid-template-columns:1fr}}
@@ -132,7 +134,7 @@ window.killSplash = function() {
 </head>
 <body>
 <div id="splash" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center">
-  <video id="splash-vid" src="/Hurbil/intro.mp4?v=7" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
+  <video id="splash-vid" src="/Hurbil/intro.mp4?v=8" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
   <button type="button" onclick="window.killSplash()" style="position:fixed;bottom:1.5rem;right:1.5rem;background:#2D5373;color:#fff;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:800;font-size:1.05rem;z-index:10000;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)">Saltar ></button>
 </div>
 <script>
@@ -159,7 +161,31 @@ if ('serviceWorker' in navigator) {
 
 const $ = s => document.querySelector(s),
   esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const d0 = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+
+const localDateStr = (addDays = 0) => {
+  const x = new Date();
+  x.setDate(x.getDate() + addDays);
+  const y = x.getFullYear();
+  const m = String(x.getMonth() + 1).padStart(2, '0');
+  const d = String(x.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+const d0 = localDateStr;
+
+const parseLocalTs = (dStr, tStr) => {
+  const [y, m, d] = String(dStr || "").split('-').map(Number);
+  const [hh, mm] = String(tStr || '00:00').split(':').map(Number);
+  if (!y || !m || !d) return NaN;
+  return new Date(y, m - 1, d, hh || 0, mm || 0, 0, 0).getTime();
+};
+
+// Mínimo 1 hora (60 minutos) de antelación desde el momento actual
+const isSlotValid = (dStr, tStr) => {
+  if (!dStr || !tStr) return false;
+  const ts = parseLocalTs(dStr, tStr);
+  if (isNaN(ts)) return false;
+  return ts >= (Date.now() + 3600000);
+};
 
 function seed() {
   return {
@@ -256,13 +282,6 @@ const activeStories = () => {
   return (db.stories || []).filter(s => s && s.exp > now && !(db.delStories || []).includes(String(s.id)) && !(db.delPlans || []).includes(String(s.id)));
 };
 
-const parseLocalTs = (dStr, tStr) => {
-  const [y, m, d] = String(dStr || "").split('-').map(Number);
-  const [hh, mm] = String(tStr || '00:00').split(':').map(Number);
-  if (!y || !m || !d) return NaN;
-  return new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
-};
-
 const canPostStory = r => {
   if (!['accepted', 'assigned', 'ongoing'].includes(r.st)) return false;
   if (r.st === 'ongoing') return true;
@@ -289,7 +308,6 @@ function genTwoPins(existingReqs) {
 }
 
 async function insertRequestSafe(reqObj) {
-  // Intenta insertar con user_id y data; si la tabla tiene un esquema ligeramente distinto, hace fallback limpio
   let res = await sb.from('requests').insert({ user_id: sbUid, data: reqObj }).select('id').single();
   if (!res.error) return res;
   res = await sb.from('requests').insert({ id: reqObj.id, user_id: sbUid, data: reqObj }).select('id').single();
@@ -371,20 +389,19 @@ async function syncCloud(fromTimer = false) {
       db.u.on = 0;
     }
 
-    const { data: rList } = await sb.from('requests').select('*').order('id', { ascending: false });
-    if (Array.isArray(rList)) {
+    // Sincronización estricta: lo que se borra en Administración desaparece también aquí
+    const { data: rList, error: rErr } = await sb.from('requests').select('*').order('id', { ascending: false });
+    if (!rErr && Array.isArray(rList)) {
       const cloudReqs = rList.map(r => {
         const d = (r.data && typeof r.data === 'object') ? r.data : {};
         return { ...d, id: r.id, user_id: r.user_id || d.user_id || null };
       }).filter(r => !db.delReqs.includes(String(r.id)));
-      const localUnsynced = (db.reqs || []).filter(lr => lr._localOnly && !cloudReqs.some(cr => String(cr.pin) === String(lr.pin)));
-      const mergedReqs = [...localUnsynced, ...cloudReqs];
 
       if (sbUid) {
         let savedStates = {};
         try { savedStates = JSON.parse(localStorage.getItem('hurbil_req_states') || '{}'); } catch (e) {}
         const nextStates = {};
-        mergedReqs.filter(r => String(r.user_id) === String(sbUid) || String(r.companionId) === String(sbUid)).forEach(nr => {
+        cloudReqs.filter(r => String(r.user_id) === String(sbUid) || String(r.companionId) === String(sbUid)).forEach(nr => {
           const idKey = String(nr.id);
           nextStates[idKey] = nr.st;
           const prevSt = savedStates[idKey];
@@ -398,11 +415,11 @@ async function syncCloud(fromTimer = false) {
         });
         try { localStorage.setItem('hurbil_req_states', JSON.stringify(nextStates)); } catch (e) {}
       }
-      db.reqs = mergedReqs;
+      db.reqs = cloudReqs;
     }
 
-    const { data: pList } = await sb.from('plans').select('*');
-    if (pList) {
+    const { data: pList, error: pErr } = await sb.from('plans').select('*');
+    if (!pErr && Array.isArray(pList)) {
       const storyRows = pList.filter(p => String(p.id).startsWith('story_')).map(p => ({ ...(p.data || {}), id: String(p.id) }));
       const now = Date.now();
       db.stories = storyRows.filter(s => s && s.exp > now && !(db.delStories || []).includes(String(s.id)) && !(db.delPlans || []).includes(String(s.id)));
@@ -416,8 +433,6 @@ async function syncCloud(fromTimer = false) {
       db.plans = mapped;
     }
 
-    db.plans = db.plans.filter(p => !db.delPlans.includes(String(p.id)));
-    db.reqs = db.reqs.filter(r => !db.delReqs.includes(String(r.id)));
     firstSync = false;
     try { localStorage.setItem('hurbil3', JSON.stringify(db)); } catch (e) {}
     const cloudSnap = JSON.stringify({ usersList, folRows, dmList, reqs: db.reqs, plans: db.plans, stories: db.stories });
@@ -436,7 +451,7 @@ const _ = (a, b) => db.lang == 'eu' ? b : a,
 const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
 const ST = {
-  pending: ['Pendiente de asignar', 'Esleitzeko zain'],
+  pending: ['Pendiente de aceptar', 'Onartzeko zain'],
   accepted: ['Aceptada', 'Onartua'],
   rejected: ['Rechazada', 'Baztertua'],
   assigned: ['Acompañante asignado', 'Laguntzailea esleituta'],
@@ -540,6 +555,20 @@ const toast = m => {
 const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString(db.lang == 'eu' ? 'eu' : 'es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "";
 const sesH = a => (Array.isArray(a) ? a : []).reduce((s, x) => s + (+x.h || 0), 0);
 
+// Formato de cabecera de día tipo Instagram para el chat
+const formatChatDayLabel = isoStr => {
+  if (!isoStr) return "";
+  const dt = new Date(isoStr);
+  if (isNaN(dt.getTime())) return "";
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(dt, today)) return _('Hoy', 'Gaur');
+  if (sameDay(dt, yesterday)) return _('Ayer', 'Atzo');
+  return dt.toLocaleDateString(db.lang == 'eu' ? 'eu' : 'es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
 const estCalc = () => {
   const h = w.plan == 'normal' ? Math.max(1, +w.sh || 1) : Math.max(w.plan == 'bono' ? 5 : 12, sesH(w.ses));
   if (w.joinMode === 'friend') {
@@ -642,7 +671,7 @@ function ok() {
   return x == 1 ? (w.cat != null && (C[w.cat][2].length ? (w.opt != null && (w.opt != 'o' || w.txt.trim())) : w.txt.trim()))
     : x == 2 ? !!w.plan
     : x == 3 ? (!!w.rName.trim() && !!w.rAddr.trim() && !!w.rPhone.trim() && (w.joinMode !== 'friend' || !!w.friendId))
-    : x == 4 ? (w.plan == 'normal' ? (!!w.sd && !!w.st && (+w.sh >= 1)) : w.ses.length > 0)
+    : x == 4 ? (w.plan == 'normal' ? (isSlotValid(w.sd, w.st) && (+w.sh >= 1)) : w.ses.length > 0)
     : !!w.pay;
 }
 
@@ -708,10 +737,16 @@ function help() {
 
   if (w.s == 4) {
     const R0 = w.addTo ? db.reqs.find(x => String(x.id) === String(w.addTo)) : null;
+    const slotOk = isSlotValid(w.sd, w.st);
+    const timeWarn = (w.sd && w.st && !slotOk)
+      ? `<div id="slot-warn" class="confirm-box" style="margin:.6rem 0"><p style="margin:0;font-weight:800">⏰ ${_('El servicio debe pedirse con al menos 1 hora de antelación respecto a la hora actual.', 'Zerbitzua uneko ordua baino gutxienez ordubete lehenago eskatu behar da.')}</p></div>`
+      : `<div id="slot-warn" class="confirm-box" style="margin:.6rem 0;display:none"><p style="margin:0;font-weight:800">⏰ ${_('El servicio debe pedirse con al menos 1 hora de antelación respecto a la hora actual.', 'Zerbitzua uneko ordua baino gutxienez ordubete lehenago eskatu behar da.')}</p></div>`;
+
     if (w.plan == 'normal' && !R0) {
       h = head('4 · ' + _('Fecha, horario y precio', 'Data, ordutegia eta prezioa'), _('Fecha, horario y precio', 'Data, ordutegia eta prezioa'))
         + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" data-f="w.sd" value="${esc(w.sd)}">`
-        + `<label for="st">${_('Hora', 'Ordua')}</label><input id="st" type="time" data-f="w.st" value="${esc(w.st)}">`
+        + `<label for="st">${_('Hora (mín. 1 hora de antelación)', 'Ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" data-f="w.st" value="${esc(w.st)}">`
+        + timeWarn
         + `<label for="sh">${_('Duración (horas)', 'Iraupena (orduak)')}</label><input id="sh" type="number" min="1" max="24" data-f="w.sh" value="${esc(w.sh)}">`
         + `<div class="est-box"><small class="mut">${est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(est.tot)}</div></div>`;
     } else {
@@ -721,9 +756,10 @@ function help() {
         + `<div class="card"><p style="margin:0 0 .5rem">${px}</p><div class="bar"><i style="width:${Math.min(100, used / baseH * 100)}%"></i></div></div>`
         + `<div class="card"><h3 style="margin-top:0">${_('Añadir día y horas', 'Gehitu eguna eta orduak')}</h3>`
         + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" data-f="w.sd" value="${esc(w.sd)}">`
-        + `<label for="st">${_('Hora de inicio', 'Hasiera-ordua')}</label><input id="st" type="time" data-f="w.st" value="${esc(w.st)}">`
+        + `<label for="st">${_('Hora de inicio (mín. 1 hora de antelación)', 'Hasiera-ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" data-f="w.st" value="${esc(w.st)}">`
+        + timeWarn
         + `<label for="sh">${_('Duración de este día (horas)', 'Egun honetako iraupena (orduak)')}</label><input id="sh" type="number" min="1" max="12" data-f="w.sh" value="${esc(w.sh)}">`
-        + `<button class="btn s" style="width:100%;margin-top:.9rem" data-a="adds" ${w.sd && w.st && (+w.sh >= 1) ? "" : 'disabled'}>+ ${_('Añadir esta cita al plan', 'Gehitu hitzordu hau planera')}</button></div>`
+        + `<button id="btn-adds" class="btn s" style="width:100%;margin-top:.9rem" data-a="adds" ${slotOk && (+w.sh >= 1) ? "" : 'disabled'}>+ ${_('Añadir esta cita al plan', 'Gehitu hitzordu hau planera')}</button></div>`
         + (w.ses.length ? `<div class="card"><h3 style="margin-top:0">${_('Citas programadas', 'Programatutako hitzorduak')} (${w.ses.length})</h3>${w.ses.map((x, i) => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span>📅 <b>${fd(x.d)}</b> · ${esc(x.t)} · <b>${x.h} h</b></span><button class="btn g" style="min-height:40px;padding:.3rem .7rem" data-a="dels" data-v="${i}" aria-label="${_('Quitar cita', 'Kendu hitzordua')}">×</button></div>`).join("")}</div>` : "")
         + `<div class="est-box"><small class="mut">${R0 ? (used <= R0.hTot ? `${used}/${R0.hTot} h ${_('incluidas en tu bono', 'zure bonoan sartuta')}` : `${R0.hTot} h ${_('bono', 'bonoa')} + ${used - R0.hTot} h ${_('extra', 'gehigarri')} · ${R0.hTot >= 12 ? '18,00' : '19,50'} €/h`) : est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(R0 ? (R0.tot + Math.max(0, used - R0.hTot) * (R0.hTot >= 12 ? 18 : 19.50)) : est.tot)}</div></div>`;
     }
@@ -792,7 +828,7 @@ function rcard(r) {
       ? `<p><span class="bd">🌍 ${_('Abierta en Comunidad (si alguien se une antes de que Hurbil acepte, baja a 16 €/h)', 'Komunitatean irekita (Hurbilek onartu aurretik norbait batzen bada, 16 €/h-ra jaisten da)')}</span></p>`
       : "");
 
-  return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ""}${svc(r)}</h3>${S(t)}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join("")}<p>${sesH(r.ses)}/${r.hTot} h · <b>${fmt(r.tot)}</b></p><p>${esc(r.addr)}</p>${modeTag}<p><span class="bd">${s}</span>${r.w ? ' · ' + esc(r.w) : ""}</p>${storyUi}${pin}${r.bono ? `${left > 0 ? `<p class="mut">${_('Te quedan', 'Geratzen zaizkizu')} ${left} h ${_('por asignar', 'esleitzeko')}</p>` : ""}<button class="btn g" data-a="addto" data-id="${r.id}">+ ${_('Añadir cita', 'Hitzordua gehitu')}</button>` : ""}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">💬 ${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${delUi}${e}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ""}${svc(r)}</h3>${S(t)}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join("")}<p>${sesH(r.ses)}/${r.hTot} h · <b>${fmt(r.tot)}</b></p><p>${esc(r.addr)}</p>${modeTag}<p><span class="bd" style="${r.w ? 'border-color:var(--s);color:var(--s)' : ''}">${s}</span>${r.w ? ' · <b>👤 ' + esc(r.w) + '</b>' : ""}</p>${storyUi}${pin}${r.bono ? `${left > 0 ? `<p class="mut">${_('Te quedan', 'Geratzen zaizkizu')} ${left} h ${_('por asignar', 'esleitzeko')}</p>` : ""}<button class="btn g" data-a="addto" data-id="${r.id}">+ ${_('Añadir cita', 'Hitzordua gehitu')}</button>` : ""}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">💬 ${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${delUi}${e}</article>`;
 }
 
 const cancelPlanBox = pid => `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Estás seguro de cancelar este plan compartido?', 'Ziur zaude plan bateratu hau bertan behera utzi nahi duzula?')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;min-height:42px;background:var(--r);color:#fff;border-color:var(--r)" data-a="pcancel_yes" data-v="${pid}">${_('Sí, cancelar', 'Bai, bertan behera utzi')}</button><button class="btn g" style="flex:1;min-height:42px" data-a="pcancel_no">${_('No', 'Ez')}</button></div></div>`;
@@ -804,7 +840,7 @@ const jcard = p => {
     ? cancelPlanBox(p.id)
     : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
   const pinBlock = p.pin ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><b>🔑 ${_('Llaves digitales del plan', 'Planaren giltza digitalak')}</b><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${p.pin}</span></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${p.pinOut || '-'}</span></div></div></div>` : "";
-  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(p.t[L()] || p.t.es)}</h3>${S((p.t[L()] || p.t.es) + '. ' + q)}</div><p>📅 ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h · ${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}</p><p>👥 ${p.m.map(esc).join(' + ')}</p><p><span class="bd" style="${p.prop.st === 'cancelled' ? 'border-color:var(--r);color:var(--r)' : ''}">${esc(q)}</span>${p.wWorker ? ' · ' + esc(p.wWorker) : ""}</p>${pinBlock}<button class="btn g" style="width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir chat', 'Txata ireki')}</button>${cancelUi}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(p.t[L()] || p.t.es)}</h3>${S((p.t[L()] || p.t.es) + '. ' + q)}</div><p>📅 ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h · ${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}</p><p>👥 ${p.m.map(esc).join(' + ')}</p><p><span class="bd" style="${p.prop.st === 'cancelled' ? 'border-color:var(--r);color:var(--r)' : ''}">${esc(q)}</span>${p.wWorker ? ' · <b>👤 ' + esc(p.wWorker) + '</b>' : ""}</p>${pinBlock}<button class="btn g" style="width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir chat', 'Txata ireki')}</button>${cancelUi}</article>`;
 };
 
 function reqs() {
@@ -813,21 +849,53 @@ function reqs() {
   }
   const mine = myReqs();
   const vis = mine.filter(r => !arch(r)), ar = mine.filter(arch), jp = myJointPlans();
+
+  // División: 1) Aceptadas y encargadas a un trabajador vs 2) Pendientes de aceptar o asignar
+  const isAcceptedWithWorker = r => ['accepted', 'assigned', 'ongoing'].includes(r.st) && !!(r.w && r.w.trim());
+  const acceptedReqs = vis.filter(isAcceptedWithWorker);
+  const pendingReqs = vis.filter(r => !isAcceptedWithWorker(r));
+
+  const acceptedPlans = jp.filter(p => p.prop && p.prop.st === 'accepted' && !!(p.wWorker && p.wWorker.trim()));
+  const pendingPlans = jp.filter(p => !(p.prop && p.prop.st === 'accepted' && !!(p.wWorker && p.wWorker.trim())));
+
   const totalCount = vis.length + jp.length;
-  return back() + head(`${_('Mis solicitudes', 'Nire eskaerak')} (${totalCount})`) + (totalCount ? vis.map(rcard).join("") + jp.map(jcard).join("") : (!ar.length ? `<div class="card"><p>${_('Aún no tienes solicitudes.', 'Oraindik ez duzu eskaerarik.')}</p><a class="btn" href="#help" data-a="go" data-v="help">${_('Pedir ayuda', 'Laguntza eskatu')}</a></div>` : "")) + (ar.length ? `<details class="card" ${!totalCount ? 'open' : ""}><summary><b>📁 ${_('Archivo de citas finalizadas', 'Amaitutako hitzorduen artxiboa')} (${ar.length})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ""}</span><button class="btn g" style="min-height:36px;padding:.2rem .6rem;color:var(--r);border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">🗑️</button></div>`).join("")}</details>` : "");
+  const acceptedCount = acceptedReqs.length + acceptedPlans.length;
+  const pendingCount = pendingReqs.length + pendingPlans.length;
+
+  let body = back() + head(`${_('Mis solicitudes', 'Nire eskaerak')} (${totalCount})`);
+
+  if (!totalCount && !ar.length) {
+    return body + `<div class="card"><p>${_('Aún no tienes solicitudes.', 'Oraindik ez duzu eskaerarik.')}</p><a class="btn" href="#help" data-a="go" data-v="help">${_('Pedir ayuda', 'Laguntza eskatu')}</a></div>`;
+  }
+
+  body += `<div class="sec-title" style="color:var(--s)"><span>✅ ${_('Aceptadas y con trabajador asignado', 'Onartuak eta langilea esleituta')}</span><span class="bd">${acceptedCount}</span></div>`;
+  body += acceptedCount
+    ? acceptedReqs.map(rcard).join("") + acceptedPlans.map(jcard).join("")
+    : `<div class="card"><p class="mut" style="margin:0">${_('Todavía no tienes ninguna solicitud aceptada con trabajador asignado.', 'Oraindik ez duzu langilea esleituta duen eskaera onarturik.')}</p></div>`;
+
+  body += `<div class="sec-title"><span>⏳ ${_('Pendientes de aceptar o asignar', 'Onartzeko edo esleitzeko zain')}</span><span class="bd">${pendingCount}</span></div>`;
+  body += pendingCount
+    ? pendingReqs.map(rcard).join("") + pendingPlans.map(jcard).join("")
+    : `<div class="card"><p class="mut" style="margin:0">${_('No tienes solicitudes pendientes.', 'Ez duzu eskaerarik zain.')}</p></div>`;
+
+  if (ar.length) {
+    body += `<details class="card" style="margin-top:1rem" ${!totalCount ? 'open' : ""}><summary><b>📁 ${_('Archivo de citas finalizadas', 'Amaitutako hitzorduen artxiboa')} (${ar.length})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ""}</span><button class="btn g" style="min-height:36px;padding:.2rem .6rem;color:var(--r);border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">🗑️</button></div>`).join("")}</details>`;
+  }
+  return body;
 }
 
-const msgs = (a, me) => `<div class="msgs">${a.map(m => `<div class="m ${m.n == me || m.f == 'u' ? 'me' : ""}"><div>${m.n ? `<b>${esc(m.n)}:</b> ` : ""}${esc(m.t)}</div>${S((m.n ? m.n + ': ' : "") + m.t)}</div>`).join("")}</div>`;
-const sendBox = v => `<div class="send"><input aria-label="${_('Escribe un mensaje', 'Idatzi mezu bat')}" placeholder="${_('Escribe un mensaje', 'Idatzi mezu bat')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn" data-a="send" data-v="${v}">${_('Enviar', 'Bidali')}</button></div>`;
-
-const propc = p => {
-  const q = p.prop, me = db.u.name || fn(), o = p.m.find(x => x != me) || p.m[0], stTxt = planStatusLabel(p), t = `${_('Plan conjunto para 2 personas', '2 pertsonentzako plan bateratua')}. ${p.t[L()] || p.t.es}. ${p.when ? p.when[L()] : p.w}. ${stTxt}`;
-  const canCancel = q.st === 'draft' || q.st === 'sent';
-  const cancelUi = canCancel ? (String(askDelPlan) === String(p.id)
-    ? cancelPlanBox(p.id)
-    : `<button class="btn g" style="width:100%;color:var(--r);border-color:var(--r);margin-top:.4rem" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
-  return `<div class="card" style="background:var(--sb)"><div class="row"><h3 class="grow">🤝 ${_('Plan conjunto para 2 personas', '2 pertsonentzako plan bateratua')}</h3>${S(t)}</div><p>${esc(p.t[L()] || p.t.es)} · ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h</p><p>${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')} <span class="bd">16,00 €/h</span></p>${q.st !== 'cancelled' ? `<p>${[me, o].map(n => `${q.acc.includes(n) ? '✅' : '⏳'} ${esc(n)}`).join(' · ')}</p>` : ""}${q.st == 'draft' ? [me, o].map(n => `<button class="btn ${q.acc.includes(n) ? 'g' : 's'}" style="margin:.2rem" data-a="acc" data-v="${p.id}" data-n="${esc(n)}" ${q.acc.includes(n) ? 'disabled' : ""}>${_('Aceptar', 'Onartu')} (${esc(n)})</button>`).join("") : ""}<p><span class="bd" style="${q.st === 'cancelled' ? 'border-color:var(--r);color:var(--r)' : ''}">${esc(stTxt)}</span></p>${cancelUi}</div>`;
+const msgs = (a, me) => {
+  let lastDay = "";
+  return `<div class="msgs">${a.map(m => {
+    const dayLbl = m.created_at ? formatChatDayLabel(m.created_at) : "";
+    const daySep = (dayLbl && dayLbl !== lastDay) ? `<div style="text-align:center;margin:.5rem 0 .25rem"><span class="ig-day-sep">${esc(dayLbl)}</span></div>` : "";
+    if (dayLbl) lastDay = dayLbl;
+    const tm = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "";
+    return `${daySep}<div class="m ${m.n == me || m.f == 'u' ? 'me' : ""}"><div>${m.n ? `<b>${esc(m.n)}:</b> ` : ""}${esc(m.t)}${tm ? `<div style="font-size:.7rem;opacity:.75;text-align:right;margin-top:.15rem">${tm}</div>` : ""}</div>${S((m.n ? m.n + ': ' : "") + m.t)}</div>`;
+  }).join("")}</div>`;
 };
+
+const sendBox = v => `<div class="send"><input aria-label="${_('Escribe un mensaje', 'Idatzi mezu bat')}" placeholder="${_('Escribe un mensaje', 'Idatzi mezu bat')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn" data-a="send" data-v="${v}">${_('Enviar', 'Bidali')}</button></div>`;
 
 let viewU = null;
 function comm() {
@@ -868,7 +936,6 @@ function comm() {
       return `<article class="card"><div class="row" style="cursor:pointer" data-a="uprof" data-v="${u.id}">${avImg(u, 50)}<div class="grow"><h3>${esc(u.name || u.contact || 'Usuario')}</h3><p class="mut">${esc(u.username || "")} · 📍 ${esc(u.addr || 'Bilbao')}</p></div></div><div class="row" style="margin-top:.8rem"><button class="btn g" data-a="uprof" data-v="${u.id}">${_('Ver perfil', 'Profila ikusi')}</button><button class="btn ${bCls}" data-a="fol" data-v="${u.id}">${bTxt}</button>${canChat ? `<button class="btn" data-a="dm" data-v="${u.id}">💬 ${_('Enviar mensaje', 'Mezua bidali')}</button>` : ""}</div></article>`;
     }).join("") : `<div class="card"><p>${_('Aún no hay otras personas registradas.', 'Oraindik ez dago beste pertsonarik erregistratuta.')}</p></div>`}</div>`;
   } else {
-    // 1. Interesados en mis solicitudes abiertas (mientras sigan en pending)
     const myOpenReqsWithInt = db.reqs.filter(r => String(r.user_id) === String(sbUid) && r.st === 'pending' && r.joinMode === 'open' && !r.companionId && Array.isArray(r.int) && r.int.length);
     if (myOpenReqsWithInt.length) {
       h += `<div class="card" style="border:2px solid var(--p)"><h3>🔔 ${_('Quieren unirse a tu solicitud', 'Zure eskaerara batu nahi dute')}</h3>${myOpenReqsWithInt.map(r => [...new Set(r.int)].map(uid => {
@@ -877,7 +944,6 @@ function comm() {
       }).join("")).join("")}</div>`;
     }
 
-    // 2. Solicitudes abiertas disponibles para unirse (solo mientras st === 'pending' y sin acompañante aún)
     const openReqs = db.reqs.filter(r => r.joinMode === 'open' && r.st === 'pending' && !r.companionId);
     if (openReqs.length) {
       h += openReqs.map(r => {
@@ -889,7 +955,6 @@ function comm() {
       }).join("");
     }
 
-    // 3. Planes conjuntos directos con amigo
     const visPlans = db.plans.filter(p => String(p.ownerId) === String(sbUid) || String(p.accU) === String(sbUid));
     h += visPlans.map(p => {
       const ow = usersList.find(x => String(x.id) === String(p.ownerId)) || { name: p.ownerName || _('Vecino', 'Bizilaguna'), username: "" }, isMine = String(p.ownerId) === String(sbUid);
@@ -925,9 +990,13 @@ function chatPage() {
   if (dmUser) {
     const peer = usersList.find(x => String(x.id) == String(dmUser)) || { name: 'Chat', username: "" };
     const chatMsgs = dmList.filter(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == String(dmUser)) || (String(m.sender_id) == String(dmUser) && String(m.receiver_id) == String(sbUid)));
+    let lastDay = "";
     return `${back()}<div class="card" style="margin-top:.8rem"><div style="display:flex;align-items:center;gap:.75rem;padding-bottom:.75rem;border-bottom:1px solid var(--bd);margin-bottom:.5rem"><button class="btn g" style="padding:.4rem .8rem;min-height:40px" data-a="dmback" aria-label="${_('Volver', 'Itzuli')}">←</button><div class="ig-ring" style="cursor:pointer" onclick="ct='neigh';viewU='${peer.id}';go('comm');render()">${avImg(peer, 44)}</div><div class="grow" style="cursor:pointer" onclick="ct='neigh';viewU='${peer.id}';go('comm');render()"><div style="font-weight:800;font-size:1.05rem;line-height:1.15">${esc(peer.name)}</div><div style="font-size:.82rem;color:#6b7280">${esc(peer.username || "")} · <span style="color:#16a34a;font-weight:700">${_('Activo ahora', 'Aktibo orain')}</span></div></div></div>`
       + `<div class="ig-feed">${chatMsgs.length ? chatMsgs.map(m => {
         const mine = String(m.sender_id) == String(sbUid);
+        const dayLbl = m.created_at ? formatChatDayLabel(m.created_at) : "";
+        const daySep = (dayLbl && dayLbl !== lastDay) ? `<div class="ig-day-sep">${esc(dayLbl)}</div>` : "";
+        if (dayLbl) lastDay = dayLbl;
         const tm = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "";
         const pl = m.plan_id ? db.plans.find(x => String(x.id) == String(m.plan_id)) : null;
         let card = "";
@@ -939,13 +1008,15 @@ function chatPage() {
             : `<button class="btn g" style="width:100%;margin-top:.4rem;min-height:38px;padding:.35rem;border-radius:10px;font-size:.84rem;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${pl.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
           card = `<div style="margin-top:.55rem;background:#fff;color:#111827;border-radius:14px;padding:.75rem;border:1px solid #e5e7eb;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.06)"><div style="font-weight:800;font-size:.93rem">🤝 ${esc(pl.t[L()] || pl.t.es)}</div><div style="font-size:.8rem;color:#6b7280;margin:.2rem 0">📅 ${esc(pl.w)} · ${pl.h} h</div><div style="font-size:.82rem;font-weight:800;color:${q.st === 'cancelled' ? '#C0463F' : '#4f46e5'};margin:.3rem 0">${esc(stTxt)}${q.st !== 'cancelled' ? ` (${q.acc.length}/2)` : ""}</div>${q.st == 'draft' ? (!okMe ? `<button class="btn s" style="width:100%;margin-top:.35rem;min-height:auto;padding:.5rem;border-radius:10px;font-size:.9rem" data-a="acc" data-v="${pl.id}" data-n="${esc(meN)}">✓ ${_('Aceptar plan conjunto', 'Plan bateratua onartu')}</button>` : `<div style="font-size:.8rem;color:#16a34a;font-weight:700">✓ ${_('Has aceptado · esperando a', 'Onartu duzu · zain:')} ${esc(peer.name)}</div>`) : ""}${cancelUi}</div>`;
         }
-        return mine ? `<div class="ig-me">${esc(m.text)}${card}${tm ? `<div style="font-size:.65rem;opacity:.75;text-align:right;margin-top:.2rem">${tm}</div>` : ""}</div>` : `<div class="ig-them">${avImg(peer, 28)}<div class="ig-bubble">${esc(m.text)}${card}${tm ? `<div style="font-size:.65rem;color:#9ca3af;margin-top:.2rem">${tm}</div>` : ""}</div></div>`;
+        return `${daySep}` + (mine
+          ? `<div class="ig-me">${esc(m.text)}${card}${tm ? `<div style="font-size:.68rem;opacity:.8;text-align:right;margin-top:.2rem">${tm}</div>` : ""}</div>`
+          : `<div class="ig-them">${avImg(peer, 28)}<div class="ig-bubble">${esc(m.text)}${card}${tm ? `<div style="font-size:.68rem;color:#64748b;margin-top:.2rem">${tm}</div>` : ""}</div></div>`);
       }).join("") : `<div style="text-align:center;margin:2rem 0"><div class="ig-ring" style="margin-bottom:.5rem">${avImg(peer, 64)}</div><div style="font-weight:800">${esc(peer.name)}</div><div class="mut" style="font-size:.85rem">${esc(peer.username || "")} · Hurbil Bilbao</div><p class="mut" style="font-size:.85rem;margin-top:.5rem">${_('Envía un mensaje para empezar la conversación', 'Bidali mezu bat elkarrizketa hasteko')}</p></div>`}</div>`
       + `<div class="ig-bar"><input aria-label="${_('Escribe un mensaje', 'Idatzi mezu bat')}" placeholder="${_('Envía un mensaje...', 'Bidali mezu bat...')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="ig-send" data-a="send" data-v="dm:${dmUser}">${_('Enviar', 'Bidali')}</button></div></div>`;
   }
   const cloudTeam = sbUid ? dmList.filter(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == TEAM_ID) || (String(m.sender_id) == TEAM_ID && String(m.receiver_id) == String(sbUid))) : [];
   const welcome = { f: 'h', t: _('¡Hola! Somos el equipo de Hurbil en Bilbao. Escríbenos aquí lo que necesites y te responderemos personalmente desde administración.', 'Kaixo! Bilboko Hurbil taldea gara. Idatzi hemen behar duzuna eta administrazioatik zuzenean erantzungo dizugu.') };
-  const teamList = sbUid ? [welcome, ...cloudTeam.map(m => ({ f: String(m.sender_id) == String(sbUid) ? 'u' : 'h', t: m.text }))] : db.team;
+  const teamList = sbUid ? [welcome, ...cloudTeam.map(m => ({ f: String(m.sender_id) == String(sbUid) ? 'u' : 'h', t: m.text, created_at: m.created_at }))] : db.team;
   const friendsBody = !sbUid ? `<p class="mut" style="margin:.4rem 0">${_('Inicia sesión en tu cuenta para enviar y recibir mensajes con tus seguidores.', 'Hasi saioa zure kontuan zure jarraitzaileekin mezuak bidaltzeko eta jasotzeko.')}</p><a class="btn s" href="#prof" data-a="go" data-v="prof" style="margin-top:.5rem">👤 ${_('Entrar / Crear cuenta', 'Sartu / Kontua sortu')}</a>` : (acceptedFriends().map(u => {
     const last = [...dmList].reverse().find(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == String(u.id)) || (String(m.sender_id) == String(u.id) && String(m.receiver_id) == String(sbUid)));
     const unread = last && String(last.receiver_id) == String(sbUid) && (last.id || 0) > lastSeenDm;
@@ -1153,7 +1224,17 @@ function act(el) {
     case 'wjoinmode': w.joinMode = v; if (v !== 'friend') w.friendId = ''; break;
     case 'wfriend': w.friendId = el.value; break;
     case 'wpay': w.pay = el.value; break;
-    case 'adds': { if (!w.sd || !w.st || (+w.sh < 1)) return; w.ses.push({ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }); w.ses.sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t)); w.sh = 1; toast(_('Cita añadida al plan', 'Hitzordua planera gehituta')); break; }
+    case 'adds': {
+      if (!isSlotValid(w.sd, w.st) || (+w.sh < 1)) {
+        toast(_('El servicio debe pedirse con al menos 1 hora de antelación.', 'Zerbitzua gutxienez ordubete lehenago eskatu behar da.'));
+        return;
+      }
+      w.ses.push({ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) });
+      w.ses.sort((a, b) => (a.d + a.t).localeCompare(b.d + b.t));
+      w.sh = 1;
+      toast(_('Cita añadida al plan', 'Hitzordua planera gehituta'));
+      break;
+    }
     case 'dels': { w.ses.splice(+v, 1); break; }
     case 'cx': Object.assign(w, WO()); go('reqs'); break;
     case 'addto': Object.assign(w, WO(), { addTo: rawId, plan: 'bono', s: 4 }); go('help'); break;
@@ -1402,8 +1483,13 @@ function act(el) {
     case 'ok': {
       if (sendingReq) return;
       if (!isLoggedIn()) { toast(_('Inicia sesión primero.', 'Hasi saioa lehenik.')); go('prof'); break; }
+      const sesListCheck = w.plan == 'normal' ? [{ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }] : w.ses;
+      if (!sesListCheck.length || !sesListCheck.every(x => isSlotValid(x.d, x.t))) {
+        toast(_('La cita debe tener al menos 1 hora de antelación.', 'Hitzorduak gutxienez ordubeteko aurrerapena izan behar du.'));
+        break;
+      }
       sendingReq = true; render();
-      const est = estCalc(), sesList = w.plan == 'normal' ? [{ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }] : w.ses;
+      const est = estCalc(), sesList = sesListCheck;
       const totH = w.plan == 'normal' ? Math.max(1, +w.sh || 1) : Math.max(w.plan == 'bono' ? 5 : 12, sesH(w.ses));
       const bonoH = w.plan == 'bono' ? 5 : w.plan == 'month' ? 12 : 0;
       const c = C[w.cat] || C[0], subTxt = w.opt == 'o' || !c[2].length ? w.txt : c[2][w.opt]?.[L()];
@@ -1477,8 +1563,7 @@ function act(el) {
         tot: +est.tot.toFixed(2),
         st: 'pending',
         pin: pins.pin,
-        pinOut: pins.pinOut,
-        _localOnly: true
+        pinOut: pins.pinOut
       };
       db.reqs.unshift(reqObj);
       save();
@@ -1491,7 +1576,6 @@ function act(el) {
               toast('Aviso Supabase: ' + insErr.message);
             } else if (ins?.id) {
               reqObj.id = ins.id;
-              delete reqObj._localOnly;
               save();
             }
           }
@@ -1533,6 +1617,10 @@ document.addEventListener('input', e => {
   if (p.startsWith('w.')) {
     const n = $('#nx');
     if (n) n.disabled = !ok();
+    const bAdd = $('#btn-adds');
+    if (bAdd) bAdd.disabled = !(isSlotValid(w.sd, w.st) && (+w.sh >= 1));
+    const sw = $('#slot-warn');
+    if (sw) sw.style.display = (w.sd && w.st && !isSlotValid(w.sd, w.st)) ? 'block' : 'none';
     const eb = document.querySelector('.est-box');
     if (eb && w.s == 4) {
       const est = estCalc();
