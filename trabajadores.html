@@ -7,49 +7,93 @@
 <link rel="manifest" href="/Hurbil/manifest-work.json">
 <link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
-<meta name="apple-mobile-web-app-title" content="Hurbil Work">
+<meta name="apple-mobile-web-app-title" content="Hurbil Trabajadores">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#447458">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#F6F7F5;--c:#fff;--bd:#E2E8F0;--p:#2D5373;--s:#447458;--sb:#EBF1F6;--sbd:#D6E2EC;--t:#1E293B;--r:#C0463F;--m:#64748B}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 Nunito,system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--t);font:16px/1.5 system-ui,-apple-system,sans-serif}
 header{background:var(--s);color:#fff;padding:.8rem 1rem;position:sticky;top:0;z-index:5}
-.hw{max-width:640px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:.6rem}
-main{max-width:640px;margin:auto;padding:1rem 1rem 5rem}
+.hw{max-width:720px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+main{max-width:720px;margin:auto;padding:1rem 1rem 5rem}
 .card{background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:1.1rem;margin:.8rem 0;box-shadow:0 1px 4px #1e293b0f}
 .row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
-.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.75rem 1.2rem;font:inherit;font-weight:800;min-height:48px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.7rem 1.1rem;font:inherit;font-weight:800;min-height:46px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
-input,select{font:inherit;font-size:16px;width:100%;padding:.75rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:48px}
+input,select{font:inherit;font-size:16px;width:100%;padding:.7rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
 label{font-weight:800;display:block;margin:.6rem 0 .25rem}
-.box{background:var(--sb);border-radius:14px;padding:.9rem;margin-top:.8rem}
 .bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
 .mut{color:var(--m)}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:1.5rem;background:var(--t);color:#fff;padding:.75rem 1.2rem;border-radius:1rem;z-index:20;font-weight:800}
 </style>
 </head>
 <body>
-<header><div class="hw"><div class="row"><img src="/Hurbil/logo.png" style="width:38px;height:38px;border-radius:9px;background:#fff;padding:2px"><div><b>Hurbil · Trabajadores</b><br><small style="opacity:.9">Fichaje y servicios asignados</small></div></div><div id="top-act"></div></div></header>
-<main id="app"></main>
+<header>
+  <div class="hw">
+    <div class="row">
+      <img src="/Hurbil/logo.png" alt="" style="width:38px;height:38px;border-radius:9px;background:#fff;padding:2px">
+      <div><b>Hurbil · Trabajadores</b><br><small style="opacity:.9">Ficha de servicios · Bilbao</small></div>
+    </div>
+    <div id="top-act"></div>
+  </div>
+</header>
+<main id="app">
+  <div class="card">
+    <h2>Acceso Trabajadores</h2>
+    <label for="wn">Trabajador</label>
+    <select id="wn">
+      <option value="Aimar Fernandez">Aimar Fernandez</option>
+      <option value="Ander Herrera">Ander Herrera</option>
+      <option value="Eder Fernandez">Eder Fernandez</option>
+      <option value="Eidan Irastorza">Eidan Irastorza</option>
+    </select>
+    <label for="wp">PIN de trabajador</label>
+    <input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')loginWorker()">
+    <p id="w-err" style="color:var(--r);font-weight:800;display:none">PIN incorrecto</p>
+    <button type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginWorker()">Entrar</button>
+  </div>
+</main>
 <div id="toast" hidden></div>
+
 <script>
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
-const sb = window.supabase.createClient(SB_URL, SB_KEY);
-
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
 const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
 const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Ayuda con el móvil y trámites', 'Otro servicio'];
-const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const toast = m => { const e = document.getElementById('toast'); e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
+const ST = { pending: 'Pendiente', accepted: 'Aceptada', rejected: 'Rechazada', assigned: 'Asignada', ongoing: 'En curso', done: 'Completada' };
 
-let wk = sessionStorage.getItem('hurbil_wk') || "", selW = W[0], reqs = [];
-let lastSnap = "", userBusyUntil = 0;
+const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
+const toast = m => { const e = document.getElementById('toast'); if (!e) return; e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
+const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+async function sbFetch(path, opts = {}) {
+  const res = await fetch(SB_URL + '/rest/v1/' + path, {
+    method: opts.method || 'GET',
+    headers: {
+      'apikey': SB_KEY,
+      'Authorization': 'Bearer ' + SB_KEY,
+      'Content-Type': 'application/json',
+      ...(opts.prefer ? { 'Prefer': opts.prefer } : {})
+    },
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  const txt = await res.text();
+  let data = null;
+  try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
+  if (!res.ok) throw new Error((data && data.message) || txt || ('HTTP ' + res.status));
+  return data;
+}
+
+let wk = null, reqs = [], plans = [], pinDrafts = {}, dbErr = "", lastSnap = "", userBusyUntil = 0;
+try {
+  const savedWk = localStorage.getItem('hurbil_wk');
+  if (savedWk && W.includes(savedWk)) wk = savedWk;
+} catch (e) {}
 
 const markBusy = () => { userBusyUntil = Date.now() + 4000; };
 document.addEventListener('pointerdown', markBusy, true);
@@ -62,69 +106,189 @@ const isTyping = () => {
   return ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName);
 };
 
-async function loadReqs(force = false) {
-  if (!wk) {
-    if (force) render();
-    return;
+window.loginWorker = function() {
+  const nEl = document.getElementById('wn');
+  const pEl = document.getElementById('wp');
+  const name = nEl ? nEl.value : W[0];
+  const pin = pEl ? pEl.value.trim() : '';
+  if (WP[name] === pin) {
+    wk = name;
+    try { localStorage.setItem('hurbil_wk', wk); } catch (e) {}
+    userBusyUntil = 0;
+    render();
+    loadAll(true);
+  } else {
+    const errEl = document.getElementById('w-err');
+    if (errEl) errEl.style.display = 'block';
   }
-  const { data } = await sb.from('requests').select('*').order('id', { ascending: false });
-  const nextReqs = data ? data.map(r => ({ ...(r.data || {}), id: r.id })) : reqs;
-  const snap = JSON.stringify(nextReqs);
-  reqs = nextReqs;
-  if (force || (snap !== lastSnap && !isTyping())) {
-    lastSnap = snap;
+};
+
+window.logoutWorker = function() {
+  wk = null;
+  try { localStorage.removeItem('hurbil_wk'); } catch (e) {}
+  render();
+};
+
+async function loadAll(force = false) {
+  if (!wk) return;
+  try {
+    const [rData, pData] = await Promise.all([
+      sbFetch('requests?select=*&order=id.desc'),
+      sbFetch('plans?select=*')
+    ]);
+    dbErr = "";
+    const myNorm = norm(wk);
+    const nextReqs = Array.isArray(rData)
+      ? rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id })).filter(r => norm(r.w) === myNorm && r.st !== 'rejected')
+      : [];
+    const nextPlans = Array.isArray(pData)
+      ? pData.filter(p => !String(p.id).startsWith('story_'))
+          .map(p => ({ ...(p.data || {}), id: p.id }))
+          .filter(p => norm(p.wWorker) === myNorm && (!p.prop || (p.prop.st !== 'cancelled' && p.prop.st !== 'rejected')))
+      : [];
+
+    const snap = JSON.stringify({ nextReqs, nextPlans });
+    reqs = nextReqs;
+    plans = nextPlans;
+    if (force || (snap !== lastSnap && !isTyping())) {
+      lastSnap = snap;
+      render();
+    }
+  } catch (e) {
+    dbErr = e.message || String(e);
     render();
   }
 }
 
-async function checkPinIn(id) {
+window.checkReqPin = async function(id, kind) {
   const r = reqs.find(x => String(x.id) === String(id));
-  const val = (document.getElementById('in_' + id)?.value || "").trim();
-  if (!r || !r.pin || val !== String(r.pin)) { toast('PIN de Entrada incorrecto'); return; }
-  r.st = 'ongoing';
-  r.startedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (!r) return;
+  const key = 'req_' + kind + '_' + id;
+  const val = (pinDrafts[key] || '').trim();
+  const nowStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  if (kind === 'in') {
+    if (val !== String(r.pin)) { toast('PIN de Entrada incorrecto'); return; }
+    r.st = 'ongoing';
+    r.startedAt = nowStr;
+  } else {
+    if (val !== String(r.pinOut)) { toast('PIN de Salida incorrecto'); return; }
+    r.st = 'done';
+    r.endedAt = nowStr;
+    r.doneAt = Date.now();
+  }
+  pinDrafts[key] = '';
   userBusyUntil = 0;
-  await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast('Entrada fichada correctamente');
-  loadReqs(true);
-}
+  try {
+    await sbFetch('requests?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', body: { data: r } });
+    toast(kind === 'in' ? 'Servicio iniciado (' + nowStr + ')' : 'Servicio finalizado (' + nowStr + ')');
+    loadAll(true);
+  } catch (e) {
+    toast('Error: ' + e.message);
+  }
+};
 
-async function checkPinOut(id) {
-  const r = reqs.find(x => String(x.id) === String(id));
-  const val = (document.getElementById('out_' + id)?.value || "").trim();
-  if (!r || !r.pinOut || val !== String(r.pinOut)) { toast('PIN de Salida incorrecto'); return; }
-  r.st = 'done';
-  r.endedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  r.doneAt = Date.now();
+window.checkPlanPin = async function(id, kind) {
+  const p = plans.find(x => String(x.id) === String(id));
+  if (!p) return;
+  const key = 'plan_' + kind + '_' + id;
+  const val = (pinDrafts[key] || '').trim();
+  const nowStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  if (kind === 'in') {
+    if (val !== String(p.pin)) { toast('PIN de Entrada incorrecto'); return; }
+    p.wSt = 'ongoing';
+    p.startedAt = nowStr;
+  } else {
+    if (val !== String(p.pinOut)) { toast('PIN de Salida incorrecto'); return; }
+    p.wSt = 'done';
+    p.endedAt = nowStr;
+  }
+  pinDrafts[key] = '';
   userBusyUntil = 0;
-  await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast('Salida fichada · Servicio finalizado');
-  loadReqs(true);
-}
+  try {
+    await sbFetch('plans', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { id: String(p.id), data: p } });
+    toast(kind === 'in' ? 'Plan iniciado (' + nowStr + ')' : 'Plan finalizado (' + nowStr + ')');
+    loadAll(true);
+  } catch (e) {
+    toast('Error: ' + e.message);
+  }
+};
 
 function render() {
-  document.getElementById('top-act').innerHTML = wk ? `<button class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="wk='';sessionStorage.removeItem('hurbil_wk');render()">Salir</button>` : "";
+  const top = document.getElementById('top-act');
   const app = document.getElementById('app');
+  if (!app) return;
+  if (top) top.innerHTML = wk ? `<div class="row"><button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="loadAll(true)">🔄</button><button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="logoutWorker()">Salir</button></div>` : '';
   if (!wk) {
-    app.innerHTML = `<div class="card"><h2>Acceso Trabajadores</h2>
-      <label for="wn">Trabajador</label><select id="wn" onchange="selW=this.value">${W.map(n => `<option ${selW === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
-      <label for="wp">PIN de acceso (4 dígitos)</label><input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')document.getElementById('wbtn').click()">
-      <button id="wbtn" class="btn s" style="width:100%;margin-top:1rem" onclick="const n=document.getElementById('wn').value,p=document.getElementById('wp').value;if(p===WP[n]){wk=n;sessionStorage.setItem('hurbil_wk',n);userBusyUntil=0;loadReqs(true)}else{toast('PIN incorrecto')}">Entrar</button>
+    app.innerHTML = `<div class="card">
+      <h2>Acceso Trabajadores</h2>
+      <label for="wn">Trabajador</label>
+      <select id="wn">${W.map(n => `<option value="${n}">${n}</option>`).join('')}</select>
+      <label for="wp">PIN de trabajador</label>
+      <input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')loginWorker()">
+      <p id="w-err" style="color:var(--r);font-weight:800;display:none">PIN incorrecto</p>
+      <button type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginWorker()">Entrar</button>
     </div>`;
     return;
   }
-  const mine = reqs.filter(r => r.w === wk && r.st !== 'done' && r.st !== 'rejected');
-  app.innerHTML = `<p><b>👤 ${esc(wk)}</b></p>` + (mine.length ? mine.map(r => `<div class="card">
-    <div class="row" style="justify-content:space-between"><h3>${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''}</h3><span class="bd">${r.st === 'ongoing' ? '🟢 En curso' : 'Asignado'}</span></div>
-    <p><b>${esc(r.cli || '')}</b> · ${esc(r.phone || '')}</p>
-    <p>📍 ${esc(r.addr || '')}</p>
-    <p class="mut">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
-    ${r.st !== 'ongoing' ? `<div class="box"><label style="margin-top:0">🔑 1. Introduce el PIN de Entrada del cliente</label><div class="row"><input id="in_${r.id}" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:130px;text-align:center;font-weight:800;font-size:1.25rem"><button class="btn s grow" onclick="checkPinIn('${r.id}')">▶ Fichar entrada</button></div></div>`
-    : `<div class="box" style="background:#EFF5F1;border:2px solid var(--s)"><p style="margin:0 0 .4rem;font-weight:800;color:var(--s)">🟢 En curso desde las ${esc(r.startedAt || '')}</p><label style="margin-top:0">🔑 2. Introduce el PIN de Salida para cerrar</label><div class="row"><input id="out_${r.id}" inputmode="numeric" maxlength="4" placeholder="0000" style="max-width:130px;text-align:center;font-weight:800;font-size:1.25rem"><button class="btn grow" onclick="checkPinOut('${r.id}')">✓ Fichar salida</button></div></div>`}
-  </div>`).join('') : `<div class="card"><p class="mut">No tienes servicios pendientes asignados ahora.</p></div>`);
+
+  let body = (dbErr ? `<div class="card" style="border:2px solid var(--r);color:var(--r)"><b>Aviso Supabase:</b> ${esc(dbErr)}</div>` : '')
+    + `<div class="card" style="background:var(--sb)"><h2 style="margin:0">👋 Hola, ${esc(wk)}</h2><p class="mut" style="margin:.2rem 0 0">Tienes <b>${reqs.length + plans.length}</b> servicio(s) asignado(s).</p></div>`;
+
+  if (!reqs.length && !plans.length) {
+    body += `<div class="card"><p class="mut">No tienes ningún servicio asignado todavía.</p></div>`;
+  }
+
+  body += reqs.map(r => {
+    const kIn = 'req_in_' + r.id;
+    const kOut = 'req_out_' + r.id;
+    let pinUi = '';
+    if (r.st === 'done') {
+      pinUi = `<p style="color:var(--s);font-weight:800">✅ Completado (${esc(r.startedAt || '')} – ${esc(r.endedAt || '')})</p>`;
+    } else if (r.st === 'ongoing') {
+      pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde las ${esc(r.startedAt || '')}</p>
+        <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin ? checkReqPin('${r.id}','out') : ''">Finalizar</button></div>`;
+    } else {
+      pinUi = `<div class="row" style="margin-top:.6rem"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Entrada (4 dígitos)" value="${esc(pinDrafts[kIn] || '')}" oninput="pinDrafts['${kIn}']=this.value"><button type="button" class="btn s" onclick="checkReqPin('${r.id}','in')">Iniciar servicio</button></div>`;
+    }
+    return `<div class="card">
+      <div class="row" style="justify-content:space-between"><span class="bd">${ST[r.st] || r.st}</span><span class="mut">Solicitud individual</span></div>
+      <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
+      <p style="margin:.2rem 0">${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''} · <b>${r.hTot || 1} h</b></p>
+      <p class="mut" style="margin:.2rem 0">📍 ${esc(r.addr || '')}</p>
+      <p class="mut" style="margin:.2rem 0">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
+      ${pinUi}
+    </div>`;
+  }).join('');
+
+  body += plans.map(p => {
+    const kIn = 'plan_in_' + p.id;
+    const kOut = 'plan_out_' + p.id;
+    let pinUi = '';
+    if (p.wSt === 'done') {
+      pinUi = `<p style="color:var(--s);font-weight:800">✅ Plan completado (${esc(p.startedAt || '')} – ${esc(p.endedAt || '')})</p>`;
+    } else if (p.wSt === 'ongoing') {
+      pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde las ${esc(p.startedAt || '')}</p>
+        <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin('${p.id}','out')">Finalizar</button></div>`;
+    } else if (p.pin) {
+      pinUi = `<div class="row" style="margin-top:.6rem"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Entrada (4 dígitos)" value="${esc(pinDrafts[kIn] || '')}" oninput="pinDrafts['${kIn}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin('${p.id}','in')">Iniciar plan</button></div>`;
+    }
+    return `<div class="card">
+      <div class="row" style="justify-content:space-between"><span class="bd">🤝 Plan conjunto</span><span class="mut">${p.h || 1} h</span></div>
+      <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(p.t?.es || p.t || 'Plan')}</b></p>
+      <p class="mut" style="margin:.2rem 0">👥 ${(p.m || []).map(esc).join(' + ')}</p>
+      <p class="mut" style="margin:.2rem 0">📅 ${esc(p.w || '')}</p>
+      ${pinUi}
+    </div>`;
+  }).join('');
+
+  app.innerHTML = body;
 }
-setInterval(() => loadReqs(false), 5000);
-loadReqs(true);
+
+if (wk) {
+  render();
+  loadAll(true);
+}
+setInterval(() => loadAll(false), 4000);
 </script>
 </body>
 </html>
