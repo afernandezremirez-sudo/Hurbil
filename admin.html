@@ -23,6 +23,7 @@ main{max-width:720px;margin:auto;padding:1rem 1rem 5rem}
 input,select{font:inherit;font-size:16px;width:100%;padding:.7rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
 label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 .bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
+.bd.err{background:#FEF2F2;color:var(--r);border-color:var(--r)}
 .mut{color:var(--m)}
 .msgs{max-height:300px;overflow:auto;border:1px solid var(--bd);border-radius:12px;padding:.5rem;margin:.5rem 0}
 .m{margin:.35rem 0;display:flex}
@@ -189,9 +190,18 @@ window.delReq = async function(id) {
 window.setPlanField = async function(id, field, val) {
   const p = plans.find(x => String(x.id) === String(id));
   if (!p) return;
+  if (p.prop && p.prop.st === 'cancelled') {
+    toast('Este plan ha sido cancelado y no se puede modificar.');
+    return;
+  }
   if (field === 'w') {
     p.wWorker = val;
     if (val && p.prop && p.prop.st === 'sent') p.prop.st = 'accepted';
+    if (val && !p.pin) {
+      const pins = genPins();
+      p.pin = pins.pin;
+      p.pinOut = pins.pinOut;
+    }
   } else if (field === 'st') {
     p.prop = p.prop ? { ...p.prop, st: val } : { st: val, acc: p.m || [] };
     if (val === 'accepted' && !p.pin) {
@@ -283,21 +293,27 @@ function render() {
         <button type="button" class="btn s" style="flex:1" onclick="setReqField('${r.id}','st','accepted')">✓ Aceptar</button>
         <button type="button" class="btn r" style="flex:1" onclick="setReqField('${r.id}','st','rejected')">✕ Rechazar</button>
       </div>
-    </div>`).join('') : `<div class="card"><p class="mut">No hay solicitudes registradas.</p></div>`;
+    </div>`).join('') : `<div class="card"><p class="mut">No hay solicitudes registradas. (Aquí aparecen los servicios pedidos desde «Pedir ayuda»).</p></div>`;
   } else if (tab === 'plans') {
     body += plans.length ? plans.map(p => {
-      const stLabel = p.prop ? (p.prop.st === 'cancelled' && p.prop.by ? `Cancelado por ${p.prop.by}` : (PST[p.prop.st] || p.prop.st)) : 'Abierto en Comunidad';
-      return `<div class="card">
-        <div class="row" style="justify-content:space-between"><span class="bd">${esc(stLabel)}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delPlan('${p.id}')">🗑️</button></div>
+      const isCancelled = p.prop && p.prop.st === 'cancelled';
+      const stLabel = isCancelled
+        ? `✕ Plan cancelado por ${p.prop.by || 'un participante'}`
+        : (p.prop ? (PST[p.prop.st] || p.prop.st) : 'Abierto en Comunidad');
+      return `<div class="card" style="${isCancelled ? 'border-color:var(--r);opacity:.88' : ''}">
+        <div class="row" style="justify-content:space-between"><span class="bd ${isCancelled ? 'err' : ''}">${esc(stLabel)}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delPlan('${p.id}')">🗑️</button></div>
         <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(p.t?.es || p.t || 'Plan')}</b></p>
         <p class="mut" style="margin:.2rem 0">📅 ${esc(p.w || '')} · <b>${p.h || 1} h</b> · ${(p.m || []).map(esc).join(' + ')}</p>
-        ${p.pin ? `<p style="margin:.3rem 0">🔑 PIN Entrada: <b>${p.pin}</b> · PIN Salida: <b>${p.pinOut || '-'}</b></p>` : ''}
-        <label>Trabajador asignado al plan</label>
-        <select onchange="setPlanField('${p.id}','w',this.value)"><option value="">- Sin asignar -</option>${W.map(w => `<option value="${w}" ${p.wWorker === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
-        <div class="row" style="margin-top:.8rem">
-          <button type="button" class="btn s" style="flex:1" onclick="setPlanField('${p.id}','st','accepted')">✓ Aceptar plan</button>
-          <button type="button" class="btn r" style="flex:1" onclick="setPlanField('${p.id}','st','rejected')">✕ Rechazar plan</button>
-        </div>
+        ${isCancelled
+          ? `<p style="color:var(--r);font-weight:800;margin:.6rem 0 0">Este plan fue cancelado por el usuario y ya no puede aceptarse ni asignarse.</p>`
+          : `${p.pin ? `<p style="margin:.3rem 0">🔑 PIN Entrada: <b>${p.pin}</b> · PIN Salida: <b>${p.pinOut || '-'}</b></p>` : ''}
+             <label>Trabajador asignado al plan</label>
+             <select onchange="setPlanField('${p.id}','w',this.value)"><option value="">- Sin asignar -</option>${W.map(w => `<option value="${w}" ${p.wWorker === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
+             <div class="row" style="margin-top:.8rem">
+               <button type="button" class="btn s" style="flex:1" onclick="setPlanField('${p.id}','st','accepted')">✓ Aceptar plan</button>
+               <button type="button" class="btn r" style="flex:1" onclick="setPlanField('${p.id}','st','rejected')">✕ Rechazar plan</button>
+             </div>`
+        }
       </div>`;
     }).join('') : `<div class="card"><p class="mut">No hay planes publicados.</p></div>`;
   } else if (tab === 'msgs') {
