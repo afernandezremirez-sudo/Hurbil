@@ -589,7 +589,6 @@ const planStatusLabel = p => {
   }
   return (PS[p.prop.st] || PS.draft)[L()];
 };
-const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
 const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 const svc = r => { const c = C[r.c] || C[0], o = r.o == 'o' || !c[2].length ? r.t : c[2][r.o]?.[L()]; return c[1][L()] + (o ? ': ' + o : ""); };
 const phone = p => { p = String(p || "").replace(/\D/g, ""); return p.length == 9 ? '34' + p : p; };
