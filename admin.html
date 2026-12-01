@@ -20,10 +20,12 @@ main{max-width:720px;margin:auto;padding:1rem 1rem 5rem}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
 .btn.r{background:var(--r);border-color:var(--r);color:#fff}
+.btn:disabled{opacity:.55;cursor:not-allowed}
 input,select{font:inherit;font-size:16px;width:100%;padding:.7rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
 label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 .bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
 .bd.err{background:#FEF2F2;color:var(--r);border-color:var(--r)}
+.bd.ok{background:#ECFDF5;color:var(--s);border-color:#A7F3D0}
 .mut{color:var(--m)}
 .msgs{max-height:300px;overflow:auto;border:1px solid var(--bd);border-radius:12px;padding:.5rem;margin:.5rem 0}
 .m{margin:.35rem 0;display:flex}
@@ -55,6 +57,10 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 <div id="toast" hidden></div>
 
 <script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+}
+
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
@@ -71,6 +77,7 @@ const toast = m => { const e = document.getElementById('toast'); if (!e) return;
 async function sbFetch(path, opts = {}) {
   const res = await fetch(SB_URL + '/rest/v1/' + path, {
     method: opts.method || 'GET',
+    cache: 'no-store',
     headers: {
       'apikey': SB_KEY,
       'Authorization': 'Bearer ' + SB_KEY,
@@ -86,7 +93,7 @@ async function sbFetch(path, opts = {}) {
   return data;
 }
 
-let ok = false, err = false, tab = 'reqs';
+let ok = false, err = false, tab = 'reqs', sendingReply = false;
 try { ok = localStorage.getItem('hurbil_adm') === '1'; } catch (e) {}
 let reqs = [], plans = [], users = [], teamMsgs = [], drafts = {}, dbErr = "";
 let lastSnap = "", userBusyUntil = 0;
@@ -242,16 +249,22 @@ window.delUser = async function(id) {
 };
 
 window.sendTeamReply = async function(uid) {
+  if (sendingReply) return;
   const txt = (drafts[uid] || "").trim();
   if (!txt) return;
+  sendingReply = true;
   drafts[uid] = "";
   userBusyUntil = 0;
+  render();
   try {
     await sbFetch('direct_messages', { method: 'POST', body: { sender_id: TEAM_ID, receiver_id: String(uid), text: txt } });
     toast('Respuesta enviada');
-    loadAll(true);
+    await loadAll(true);
   } catch (e) {
     toast('Error al enviar: ' + e.message);
+  } finally {
+    sendingReply = false;
+    render();
   }
 };
 
@@ -270,40 +283,58 @@ function render() {
     </div>`;
     return;
   }
+
   const threadIds = [...new Set(teamMsgs.map(m => String(m.sender_id) === TEAM_ID ? String(m.receiver_id) : String(m.sender_id)))].filter(Boolean);
+  const unreadThreads = threadIds.filter(uid => {
+    const list = teamMsgs.filter(m => (String(m.sender_id) === String(uid) && String(m.receiver_id) === TEAM_ID) || (String(m.sender_id) === TEAM_ID && String(m.receiver_id) === String(uid)));
+    return list.length && String(list[list.length - 1].sender_id) !== TEAM_ID;
+  });
+
   let body = (dbErr ? `<div class="card" style="border:2px solid var(--r);color:var(--r)"><b>Aviso Supabase:</b> ${esc(dbErr)}</div>` : "")
     + `<div class="row" style="margin-bottom:.8rem">
     <button type="button" class="btn ${tab === 'reqs' ? 's' : 'g'}" style="flex:1" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length})</button>
     <button type="button" class="btn ${tab === 'plans' ? 's' : 'g'}" style="flex:1" onclick="tab='plans';render()">🤝 Planes (${plans.length})</button>
-    <button type="button" class="btn ${tab === 'msgs' ? 's' : 'g'}" style="flex:1" onclick="tab='msgs';render()">💬 Mensajes (${threadIds.length})</button>
+    <button type="button" class="btn ${tab === 'msgs' ? 's' : 'g'}" style="flex:1" onclick="tab='msgs';render()">💬 Mensajes (${threadIds.length})${unreadThreads.length ? ` · 🔴 ${unreadThreads.length}` : ''}</button>
     <button type="button" class="btn ${tab === 'users' ? 's' : 'g'}" style="flex:1" onclick="tab='users';render()">👤 Cuentas (${users.length})</button>
   </div>`;
 
   if (tab === 'reqs') {
-    body += reqs.length ? reqs.map(r => `<div class="card">
-      <div class="row" style="justify-content:space-between"><span class="bd">${ST[r.st] || r.st}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delReq('${r.id}')">🗑️</button></div>
-      <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
-      <p style="margin:.2rem 0">${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''} · <b>${r.hTot || 1} h</b> · <b>${fmt(r.tot)}</b></p>
-      <p class="mut" style="margin:.2rem 0">📍 ${esc(r.addr || '')}</p>
-      <p class="mut" style="margin:.2rem 0">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
-      ${r.pin ? `<p style="margin:.3rem 0">🔑 PIN Entrada: <b>${r.pin}</b> · PIN Salida: <b>${r.pinOut || '-'}</b></p>` : ''}
-      <label>Trabajador asignado</label>
-      <select onchange="setReqField('${r.id}','w',this.value)"><option value="">- Sin asignar -</option>${W.map(w => `<option value="${w}" ${r.w === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
-      <div class="row" style="margin-top:.8rem">
-        <button type="button" class="btn s" style="flex:1" onclick="setReqField('${r.id}','st','accepted')">✓ Aceptar</button>
-        <button type="button" class="btn r" style="flex:1" onclick="setReqField('${r.id}','st','rejected')">✕ Rechazar</button>
-      </div>
-    </div>`).join('') : `<div class="card"><p class="mut">No hay solicitudes registradas. (Aquí aparecen los servicios pedidos desde «Pedir ayuda»).</p></div>`;
+    body += reqs.length ? reqs.map(r => {
+      let timeBadge = '';
+      if (r.st === 'ongoing') timeBadge = `<p style="color:var(--p);font-weight:800;margin:.3rem 0">🟢 En curso desde las ${esc(r.startedAt || '-')}</p>`;
+      else if (r.st === 'done') timeBadge = `<p style="color:var(--s);font-weight:800;margin:.3rem 0">✅ Completado (${esc(r.startedAt || '-')} – ${esc(r.endedAt || '-')})</p>`;
+      return `<div class="card">
+        <div class="row" style="justify-content:space-between"><span class="bd ${r.st === 'done' ? 'ok' : ''}">${ST[r.st] || r.st}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delReq('${r.id}')">🗑️</button></div>
+        <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
+        <p style="margin:.2rem 0">${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''} · <b>${r.hTot || 1} h</b> · <b>${fmt(r.tot)}</b></p>
+        <p class="mut" style="margin:.2rem 0">📍 ${esc(r.addr || '')}</p>
+        <p class="mut" style="margin:.2rem 0">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
+        ${timeBadge}
+        ${r.pin ? `<p style="margin:.3rem 0">🔑 PIN Entrada: <b>${r.pin}</b> · PIN Salida: <b>${r.pinOut || '-'}</b></p>` : ''}
+        <label>Trabajador asignado</label>
+        <select onchange="setReqField('${r.id}','w',this.value)"><option value="">- Sin asignar -</option>${W.map(w => `<option value="${w}" ${r.w === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
+        <div class="row" style="margin-top:.8rem">
+          <button type="button" class="btn s" style="flex:1" onclick="setReqField('${r.id}','st','accepted')">✓ Aceptar</button>
+          <button type="button" class="btn r" style="flex:1" onclick="setReqField('${r.id}','st','rejected')">✕ Rechazar</button>
+        </div>
+      </div>`;
+    }).join('') : `<div class="card"><p class="mut">No hay solicitudes registradas. (Aquí aparecen los servicios pedidos desde «Pedir ayuda»).</p></div>`;
   } else if (tab === 'plans') {
     body += plans.length ? plans.map(p => {
       const isCancelled = p.prop && p.prop.st === 'cancelled';
       const stLabel = isCancelled
         ? `✕ Plan cancelado por ${p.prop.by || 'un participante'}`
         : (p.prop ? (PST[p.prop.st] || p.prop.st) : 'Abierto en Comunidad');
+      let planTime = '';
+      if (!isCancelled) {
+        if (p.wSt === 'ongoing') planTime = `<p style="color:var(--p);font-weight:800;margin:.3rem 0">🟢 En curso desde las ${esc(p.startedAt || '-')}</p>`;
+        else if (p.wSt === 'done') planTime = `<p style="color:var(--s);font-weight:800;margin:.3rem 0">✅ Completado (${esc(p.startedAt || '-')} – ${esc(p.endedAt || '-')})</p>`;
+      }
       return `<div class="card" style="${isCancelled ? 'border-color:var(--r);opacity:.88' : ''}">
-        <div class="row" style="justify-content:space-between"><span class="bd ${isCancelled ? 'err' : ''}">${esc(stLabel)}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delPlan('${p.id}')">🗑️</button></div>
+        <div class="row" style="justify-content:space-between"><span class="bd ${isCancelled ? 'err' : (p.wSt === 'done' ? 'ok' : '')}">${esc(stLabel)}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delPlan('${p.id}')">🗑️</button></div>
         <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(p.t?.es || p.t || 'Plan')}</b></p>
         <p class="mut" style="margin:.2rem 0">📅 ${esc(p.w || '')} · <b>${p.h || 1} h</b> · ${(p.m || []).map(esc).join(' + ')}</p>
+        ${planTime}
         ${isCancelled
           ? `<p style="color:var(--r);font-weight:800;margin:.6rem 0 0">Este plan fue cancelado por el usuario y ya no puede aceptarse ni asignarse.</p>`
           : `${p.pin ? `<p style="margin:.3rem 0">🔑 PIN Entrada: <b>${p.pin}</b> · PIN Salida: <b>${p.pinOut || '-'}</b></p>` : ''}
@@ -320,9 +351,14 @@ function render() {
     body += threadIds.length ? threadIds.map(uid => {
       const u = users.find(x => String(x.id) === String(uid)) || { name: 'Usuario (' + uid.slice(0, 6) + ')', username: '' };
       const list = teamMsgs.filter(m => (String(m.sender_id) === String(uid) && String(m.receiver_id) === TEAM_ID) || (String(m.sender_id) === TEAM_ID && String(m.receiver_id) === String(uid)));
-      return `<div class="card"><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span>
+      const needsReply = list.length && String(list[list.length - 1].sender_id) !== TEAM_ID;
+      return `<div class="card" style="${needsReply ? 'border-color:var(--r)' : ''}">
+        <div class="row" style="justify-content:space-between">
+          <div><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span></div>
+          ${needsReply ? `<span class="bd err">Pendiente de responder</span>` : `<span class="bd ok">Respondido</span>`}
+        </div>
         <div class="msgs">${list.map(m => `<div class="m ${String(m.sender_id) === TEAM_ID ? 'me' : ''}"><div>${esc(m.text)}</div></div>`).join('')}</div>
-        <div class="row"><input class="grow" placeholder="Responder como Equipo Hurbil..." value="${esc(drafts[uid] || '')}" oninput="drafts['${uid}']=this.value" onkeydown="if(event.key==='Enter')sendTeamReply('${uid}')"><button type="button" class="btn" onclick="sendTeamReply('${uid}')">Enviar</button></div>
+        <div class="row"><input class="grow" placeholder="Responder como Equipo Hurbil..." value="${esc(drafts[uid] || '')}" oninput="drafts['${uid}']=this.value" onkeydown="if(event.key==='Enter')sendTeamReply('${uid}')"><button type="button" class="btn" ${sendingReply ? 'disabled' : ''} onclick="sendTeamReply('${uid}')">Enviar</button></div>
       </div>`;
     }).join('') : `<div class="card"><p class="mut">No hay mensajes para el equipo Hurbil.</p></div>`;
   } else {
