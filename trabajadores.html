@@ -271,7 +271,7 @@ function render() {
     return `<div class="card">
       <div class="row" style="justify-content:space-between"><span class="bd">${ST[r.st] || r.st}</span><span class="mut">Solicitud individual</span></div>
       <div class="row" style="justify-content:space-between;margin:.4rem 0">
-        <p style="font-size:1.1rem;margin:0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
+        <p style="font-size:1.1rem;margin:0"><b>${esc(r.cli || 'Cliente')}${r.companionName ? ' + ' + esc(r.companionName) : ''}</b> · ${esc(r.phone || '')}</p>
         ${telHref ? `<a class="btn g" style="min-height:36px;padding:.2rem .75rem;font-size:.9rem" href="tel:${telHref}">📞 Llamar</a>` : ''}
       </div>
       <p style="margin:.2rem 0">${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''} · <b>${r.hTot || 1} h</b></p>
