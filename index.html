@@ -60,7 +60,7 @@ body.hc .spk{background:#1a1a00;border:2px solid #FFE600}
 .sp-pill.on{border:2px solid var(--s);background:#EFF5F1;color:var(--s);font-weight:800}
 .est-box{background:var(--sb);border-radius:16px;padding:1rem 1.2rem;margin:1rem 0}
 .est-val{font-size:1.75rem;font-weight:800;color:var(--s);line-height:1.15;margin-top:.15rem}
-.confirm-box{background:#FEF2F2;border:2px solid var(--r);border-radius:14px;padding:.85rem;margin-top:.7rem}
+.confirm-box{background:#FEF2F2;border:2px solid var(--r);border-radius:14px;padding:.85rem;margin-top:.7rem;color:var(--t)}
 body.hc .confirm-box{background:#1a1a00}
 .bd,.tag{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
 .mut{color:var(--m)}
@@ -172,10 +172,10 @@ function seed() {
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null;
-const TEAM_ID = 'hurbil_team';
+const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 let sbUid = null, usersList = [], lastSeenDm = +(localStorage.getItem('hurbil_seen_dm') || 0),
 lastNotifDm = +(localStorage.getItem('hurbil_notif_dm') || 0),
-firstSync = true, askDelPlan = null, askDelReq = null, askDelThread = null, askDelStory = false, draftChat = "",
+firstSync = true, askDelPlan = null, askDelReq = null, askDelStory = false, draftChat = "",
 editProf = false, storyReqId = null, storyIdx = 0, storyUploading = false, prevRoute = 'home',
 storyTimer = null, sendingReq = false, swReg = null, busyPlanIds = new Set(),
 userBusyUntil = 0, lastCloudSnap = "";
@@ -213,7 +213,7 @@ const save = () => {
     }).then(() => {});
   }
 };
-let folRows = [], dmList = [], teamMsgs = [], dmUser = null;
+let folRows = [], dmList = [], dmUser = null;
 const avImg = (u, sz = 44) => u?.avatar
   ? `<img src="${esc(u.avatar)}" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;border:2px solid var(--p);flex-shrink:0">`
   : `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--sb);color:var(--p);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${Math.round(sz * .42)}px;flex-shrink:0">${esc((u?.name || u?.contact || '?')[0].toUpperCase())}</div>`;
@@ -537,7 +537,7 @@ const go = r => {
     toast(_('Crea una cuenta o inicia sesión para solicitar o ver tus servicios.', 'Sortu kontu bat edo hasi saioa zerbitzuak eskatzeko edo ikusteko.'));
     r = 'prof';
   }
-  stopSay(); clearTimeout(storyTimer); route = r; userBusyUntil = 0;
+  stopSay(); clearTimeout(storyTimer); route = r; userBusyUntil = 0; askDelPlan = null;
   if (r === 'comm') syncCloud();
   try { history.replaceState(null, "", '#' + (r == 'home' ? "" : r)); } catch (e) {}
   scrollTo(0, 0);
@@ -577,7 +577,17 @@ const PS = {
   draft: ['Esperando que ambos acepten', 'Biak onartzeko zain'],
   sent: ['Enviado a Hurbil · pendiente', 'Hurbili bidalita · zain'],
   accepted: ['Aceptado por Hurbil', 'Hurbilek onartu du'],
-  rejected: ['Rechazado por Hurbil', 'Hurbilek baztertu du']
+  rejected: ['Rechazado por Hurbil', 'Hurbilek baztertu du'],
+  cancelled: ['Cancelado', 'Bertan behera utzita']
+};
+const planStatusLabel = p => {
+  if (!p || !p.prop) return "";
+  if (p.prop.st === 'cancelled') {
+    const title = p.t?.[L()] || p.t?.es || _('Plan conjunto', 'Plan bateratua');
+    const who = p.prop.by || _('un participante', 'parte-hartzaile batek');
+    return db.lang === 'eu' ? `✕ "${title}" plana bertan behera utzi du: ${who}` : `✕ Plan "${title}" cancelado por ${who}`;
+  }
+  return (PS[p.prop.st] || PS.draft)[L()];
 };
 const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
 const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -740,14 +750,16 @@ function rcard(r) {
   const storyUi = liveStory ? `<div style="margin:.6rem 0;padding:.75rem;border-radius:14px;background:linear-gradient(135deg,#fdf2f8,#eef2ff);border:1px solid #f9a8d4"><div class="row" style="justify-content:space-between"><b>📸 ${_('Servicio en curso · ¡Comparte tu historia!', 'Zerbitzuaren ordua · Partekatu zure historia!')}</b>${rStories.length ? `<button class="pill" data-a="viewstory" data-v="${rStories[0].id}">${_('Ver', 'Ikusi')} (${rStories.length})</button>` : ""}</div><p class="mut" style="font-size:.86rem;margin:.25rem 0 .6rem">${_('Sube una foto o vídeo (máx. 20 s) visible 24 h para tus seguidores.', 'Igo argazki edo bideo bat (geh. 20 s), 24 orduz ikusgai zure jarraitzaileentzat.')}</p><button class="btn" style="width:100%;background:linear-gradient(45deg,#f09433,#dc2743,#bc1888);border:0;color:#fff" data-a="openstory" data-id="${r.id}">📷 ${_('Subir historia del servicio', 'Zerbitzuaren historia igo')}</button></div>` : (rStories.length ? `<div style="margin:.5rem 0"><button class="btn g" data-a="viewstory" data-v="${rStories[0].id}">📸 ${_('Ver historia de este servicio', 'Ikusi zerbitzu honen historia')} (${rStories.length})</button></div>` : "");
   return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ""}${svc(r)}</h3>${S(t)}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join("")}<p>${sesH(r.ses)}/${r.hTot} h · ${fmt(r.tot)}</p><p>📍 ${esc(r.addr)}</p><p><span class="bd">${s}</span>${r.w ? ' · 👤 ' + esc(r.w) : ""}</p>${storyUi}${pin}${r.bono ? `${left > 0 ? `<p class="mut">${_('Te quedan', 'Geratzen zaizkizu')} ${left} h ${_('por asignar', 'esleitzeko')}</p>` : ""}<button class="btn g" data-a="addto" data-id="${r.id}">+ ${_('Añadir cita', 'Hitzordua gehitu')}</button>` : ""}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">📲 ${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${delUi}${e}</article>`;
 }
+const cancelPlanBox = pid => `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Estás seguro de cancelar este plan compartido?', 'Ziur zaude plan bateratu hau bertan behera utzi nahi duzula?')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;min-height:42px;background:var(--r);color:#fff;border-color:var(--r)" data-a="pcancel_yes" data-v="${pid}">${_('Sí, cancelar', 'Bai, bertan behera utzi')}</button><button class="btn g" style="flex:1;min-height:42px" data-a="pcancel_no">${_('No', 'Ez')}</button></div></div>`;
+
 const jcard = p => {
-  const q = PS[p.prop.st][L()];
+  const q = planStatusLabel(p);
   const canCancel = p.prop.st === 'draft' || p.prop.st === 'sent';
   const cancelUi = canCancel ? (String(askDelPlan) === String(p.id)
-    ? `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Cancelar este plan compartido antes de que Hurbil lo acepte?', 'Plan bateratu hau bertan behera utzi Hurbilek onartu aurretik?')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;background:var(--r);color:#fff;border-color:var(--r)" data-a="pcancel_yes" data-v="${p.id}">${_('Sí, cancelar plan', 'Bai, plana utzi')}</button><button class="btn g" style="flex:1" data-a="pcancel_no">${_('No', 'Ez')}</button></div></div>`
+    ? cancelPlanBox(p.id)
     : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
   const pinBlock = p.pin ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><b>🔑 ${_('Llaves digitales del plan', 'Planaren giltza digitalak')}</b><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${p.pin}</span></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${p.pinOut || '-'}</span></div></div></div>` : "";
-  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(p.t[L()] || p.t.es)}</h3>${S((p.t[L()] || p.t.es) + '. ' + q)}</div><p>📅 ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h · ${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}</p><p>👥 ${p.m.map(esc).join(' + ')}</p><p><span class="bd">${q}</span>${p.wWorker ? ' · 👤 ' + esc(p.wWorker) : ""}</p>${pinBlock}<button class="btn g" style="width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir chat', 'Txata ireki')}</button>${cancelUi}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(p.t[L()] || p.t.es)}</h3>${S((p.t[L()] || p.t.es) + '. ' + q)}</div><p>📅 ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h · ${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}</p><p>👥 ${p.m.map(esc).join(' + ')}</p><p><span class="bd" style="${p.prop.st === 'cancelled' ? 'border-color:var(--r);color:var(--r)' : ''}">${esc(q)}</span>${p.wWorker ? ' · 👤 ' + esc(p.wWorker) : ""}</p>${pinBlock}<button class="btn g" style="width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir chat', 'Txata ireki')}</button>${cancelUi}</article>`;
 };
 function reqs() {
   if (!isLoggedIn()) {
@@ -761,13 +773,16 @@ function reqs() {
 const msgs = (a, me) => `<div class="msgs">${a.map(m => `<div class="m ${m.n == me || m.f == 'u' ? 'me' : ""}"><div>${m.n ? `<b>${esc(m.n)}:</b> ` : ""}${esc(m.t)}</div>${S((m.n ? m.n + ': ' : "") + m.t)}</div>`).join("")}</div>`;
 const sendBox = v => `<div class="send"><input aria-label="${_('Escribe un mensaje', 'Idatzi mezu bat')}" placeholder="${_('Escribe un mensaje', 'Idatzi mezu bat')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn" data-a="send" data-v="${v}">${_('Enviar', 'Bidali')}</button></div>`;
 const propc = p => {
-  const q = p.prop, me = db.u.name || fn(), o = p.m.find(x => x != me) || p.m[0], t = `${_('Plan conjunto para 2 personas', '2 pertsonentzako plan bateratua')}. ${p.t[L()] || p.t.es}. ${p.when ? p.when[L()] : p.w}. ${PS[q.st][L()]}`;
+  const q = p.prop, me = db.u.name || fn(), o = p.m.find(x => x != me) || p.m[0], stTxt = planStatusLabel(p), t = `${_('Plan conjunto para 2 personas', '2 pertsonentzako plan bateratua')}. ${p.t[L()] || p.t.es}. ${p.when ? p.when[L()] : p.w}. ${stTxt}`;
   const canCancel = q.st === 'draft' || q.st === 'sent';
-  return `<div class="card" style="background:var(--sb)"><div class="row"><h3 class="grow">🤝 ${_('Plan conjunto para 2 personas', '2 pertsonentzako plan bateratua')}</h3>${S(t)}</div><p>${esc(p.t[L()] || p.t.es)} · ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h</p><p>${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')} <span class="bd">16,00 €/h</span></p><p>${[me, o].map(n => `${q.acc.includes(n) ? '✅' : '⏳'} ${esc(n)}`).join(' · ')}</p>${q.st == 'draft' ? [me, o].map(n => `<button class="btn ${q.acc.includes(n) ? 'g' : 's'}" style="margin:.2rem" data-a="acc" data-v="${p.id}" data-n="${esc(n)}" ${q.acc.includes(n) ? 'disabled' : ""}>${_('Aceptar', 'Onartu')} (${esc(n)})</button>`).join("") : ""}<p><span class="bd">${PS[q.st][L()]}</span></p>${canCancel ? `<button class="btn g" style="width:100%;color:var(--r);border-color:var(--r);margin-top:.4rem" data-a="pcancel_yes" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>` : ""}</div>`;
+  const cancelUi = canCancel ? (String(askDelPlan) === String(p.id)
+    ? cancelPlanBox(p.id)
+    : `<button class="btn g" style="width:100%;color:var(--r);border-color:var(--r);margin-top:.4rem" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
+  return `<div class="card" style="background:var(--sb)"><div class="row"><h3 class="grow">🤝 ${_('Plan conjunto para 2 personas', '2 pertsonentzako plan bateratua')}</h3>${S(t)}</div><p>${esc(p.t[L()] || p.t.es)} · ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h</p><p>${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')} <span class="bd">16,00 €/h</span></p>${q.st !== 'cancelled' ? `<p>${[me, o].map(n => `${q.acc.includes(n) ? '✅' : '⏳'} ${esc(n)}`).join(' · ')}</p>` : ""}${q.st == 'draft' ? [me, o].map(n => `<button class="btn ${q.acc.includes(n) ? 'g' : 's'}" style="margin:.2rem" data-a="acc" data-v="${p.id}" data-n="${esc(n)}" ${q.acc.includes(n) ? 'disabled' : ""}>${_('Aceptar', 'Onartu')} (${esc(n)})</button>`).join("") : ""}<p><span class="bd" style="${q.st === 'cancelled' ? 'border-color:var(--r);color:var(--r)' : ''}">${esc(stTxt)}</span></p>${cancelUi}</div>`;
 };
 function plan(p) {
   const c = p.m.length, me = p.m.includes(fn()), lock = p.prop && p.prop.st != 'draft', full = (c >= p.max || !!p.prop) && !me, tt = p.t[L()], wh = p.when[L()];
-  return `<article class="card"><div class="row"><h3 class="grow">${tt}</h3>${S(`${tt}. ${wh}. ${c} ${_('de', '/')} ${p.max} ${_('plazas', 'leku')}`)}</div><p>📅 ${wh} · ${p.h} h</p><p>${c}/${p.max} · ${_('quedan', 'geratzen dira')} ${p.max - c}</p><p><span class="bd">16,00 €/h / ${_('persona', 'pertsona')}</span> · ${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}</p><p class="mut">${_('Participan', 'Parte-hartzaileak')}: ${p.m.map(esc).join(', ')}</p>${p.prop ? `<p><span class="bd">${PS[p.prop.st][L()]}</span></p>` : ""}<div class="row"><button class="btn ${me ? 'g' : 's'}" data-a="join" data-v="${p.id}" ${full || (me && lock) ? 'disabled' : ""}>${me ? _('Salir del plan', 'Planetik atera') : full ? _('Completo', 'Beteta') : _('Unirme al plan', 'Planera batu')}</button><button class="btn g" data-a="pchat" data-v="${p.id}">💬 ${_('Chat de grupo', 'Talde-txata')}</button></div>${oc == p.id ? msgs(p.msgs, fn()) + (p.prop ? propc(p) : "") + sendBox('p' + p.id) : ""}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">${tt}</h3>${S(`${tt}. ${wh}. ${c} ${_('de', '/')} ${p.max} ${_('plazas', 'leku')}`)}</div><p>📅 ${wh} · ${p.h} h</p><p>${c}/${p.max} · ${_('quedan', 'geratzen dira')} ${p.max - c}</p><p><span class="bd">16,00 €/h / ${_('persona', 'pertsona')}</span> · ${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}</p><p class="mut">${_('Participan', 'Parte-hartzaileak')}: ${p.m.map(esc).join(', ')}</p>${p.prop ? `<p><span class="bd">${esc(planStatusLabel(p))}</span></p>` : ""}<div class="row"><button class="btn ${me ? 'g' : 's'}" data-a="join" data-v="${p.id}" ${full || (me && lock) ? 'disabled' : ""}>${me ? _('Salir del plan', 'Planetik atera') : full ? _('Completo', 'Beteta') : _('Unirme al plan', 'Planera batu')}</button><button class="btn g" data-a="pchat" data-v="${p.id}">💬 ${_('Chat de grupo', 'Talde-txata')}</button></div>${oc == p.id ? msgs(p.msgs, fn()) + (p.prop ? propc(p) : "") + sendBox('p' + p.id) : ""}</article>`;
 }
 let viewU = null;
 function comm() {
@@ -818,9 +833,13 @@ function comm() {
       if (!p.ownerId) return plan(p);
       const ow = usersList.find(x => String(x.id) == String(p.ownerId)) || { name: p.ownerName || _('Vecino', 'Bizilaguna'), username: "" }, isMine = String(p.ownerId) === String(sbUid), isAcc = String(p.accU) === String(sbUid) || (isMine && p.accU), isInt = (p.int || []).includes(sbUid);
       const chatPeer = isMine ? p.accU : p.ownerId, peerObj = usersList.find(x => String(x.id) == String(chatPeer)) || { name: ow.name };
-      const stTag = p.prop ? `<div style="margin:.4rem 0"><span class="bd">${PS[p.prop.st][L()]}</span></div>` : "";
+      const stLabel = planStatusLabel(p);
+      const stTag = p.prop ? `<div style="margin:.4rem 0"><span class="bd" style="${p.prop.st === 'cancelled' ? 'border-color:var(--r);color:var(--r)' : ''}">${esc(stLabel)}</span></div>` : "";
       const canCancel = isAcc && p.prop && (p.prop.st === 'draft' || p.prop.st === 'sent');
-      return `<article class="card"><div class="row" style="justify-content:space-between"><div class="row">${avImg(ow, 42)}<div><b>${esc(ow.name)}</b> <span class="mut">${esc(ow.username || "")}</span></div></div>${S((p.t[L()] || p.t.es) + '. ' + p.w)}</div><p style="margin:.6rem 0 .2rem;font-size:1.1rem"><b>${esc(p.t[L()] || p.t.es)}</b></p><p class="mut">📅 ${esc(p.w)} · ${p.h} h</p><div style="margin:.6rem 0"><span class="tag">🤝 ${_('Plan conjunto (16,00 €/h por persona · 2+ personas + trabajador Hurbil)', 'Plan bateratua (16,00 €/h pertsonako · 2+ pertsona + Hurbil langilea)')}</span></div>${stTag}${isAcc ? `<div class="row" style="margin-top:.6rem"><span class="btn s" style="cursor:default">✅ ${_('Plan conjunto creado', 'Plan bateratua sortuta')}</span></div><button class="btn" style="width:100%;margin-top:.6rem" data-a="dm" data-v="${chatPeer}">💬 ${_('Abrir chat con', 'Ireki txata:')} ${esc(peerObj.name)}</button>${canCancel ? `<button class="btn g" style="width:100%;margin-top:.5rem;color:var(--r);border-color:var(--r)" data-a="pcancel_yes" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>` : ""}` : isMine ? `<p class="mut">${[...new Set(p.int || [])].length} ${_('interesados', 'interesatu')} · ${_('Visible para los vecinos en Comunidad', 'Komunitateko bizilagunentzat ikusgai')}</p>` : `<button class="btn ${isInt ? 'g' : 's'}" style="margin-top:.5rem" data-a="pint" data-v="${p.id}">${isInt ? '✓ ' + _('Me interesa enviado (cancelar)', 'Interesa bidalita (ezeztatu)') : '🙋 ' + _('Me interesa', 'Interesatzen zait')}</button>`}</article>`;
+      const cancelUi = canCancel ? (String(askDelPlan) === String(p.id)
+        ? cancelPlanBox(p.id)
+        : `<button class="btn g" style="width:100%;margin-top:.5rem;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
+      return `<article class="card"><div class="row" style="justify-content:space-between"><div class="row">${avImg(ow, 42)}<div><b>${esc(ow.name)}</b> <span class="mut">${esc(ow.username || "")}</span></div></div>${S((p.t[L()] || p.t.es) + '. ' + p.w)}</div><p style="margin:.6rem 0 .2rem;font-size:1.1rem"><b>${esc(p.t[L()] || p.t.es)}</b></p><p class="mut">📅 ${esc(p.w)} · ${p.h} h</p><div style="margin:.6rem 0"><span class="tag">🤝 ${_('Plan conjunto (16,00 €/h por persona · 2+ personas + trabajador Hurbil)', 'Plan bateratua (16,00 €/h pertsonako · 2+ pertsona + Hurbil langilea)')}</span></div>${stTag}${isAcc ? `<div class="row" style="margin-top:.6rem"><span class="btn s" style="cursor:default">✅ ${_('Plan conjunto creado', 'Plan bateratua sortuta')}</span></div><button class="btn" style="width:100%;margin-top:.6rem" data-a="dm" data-v="${chatPeer}">💬 ${_('Abrir chat con', 'Ireki txata:')} ${esc(peerObj.name)}</button>${cancelUi}` : isMine ? `<p class="mut">${[...new Set(p.int || [])].length} ${_('interesados', 'interesatu')} · ${_('Visible para los vecinos en Comunidad', 'Komunitateko bizilagunentzat ikusgai')}</p>` : `<button class="btn ${isInt ? 'g' : 's'}" style="margin-top:.5rem" data-a="pint" data-v="${p.id}">${isInt ? '✓ ' + _('Me interesa enviado (cancelar)', 'Interesa bidalita (ezeztatu)') : '🙋 ' + _('Me interesa', 'Interesatzen zait')}</button>`}</article>`;
     }).join("") : `<div class="card"><p>${_('Aún no hay planes conjuntos activos.', 'Oraindik ez dago plan bateratu aktiborik.')}</p></div>`;
   }
   return h;
@@ -840,7 +859,21 @@ function chatPage() {
     const peer = usersList.find(x => String(x.id) == String(dmUser)) || { name: 'Chat', username: "" };
     const chatMsgs = dmList.filter(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == String(dmUser)) || (String(m.sender_id) == String(dmUser) && String(m.receiver_id) == String(sbUid)));
     return `${back()}<div class="card" style="margin-top:.8rem"><div style="display:flex;align-items:center;gap:.75rem;padding-bottom:.75rem;border-bottom:1px solid var(--bd);margin-bottom:.5rem"><button class="btn g" style="padding:.4rem .8rem;min-height:40px" data-a="dmback" aria-label="${_('Volver', 'Itzuli')}">←</button><div class="ig-ring" style="cursor:pointer" onclick="ct='neigh';viewU='${peer.id}';go('comm');render()">${avImg(peer, 44)}</div><div class="grow" style="cursor:pointer" onclick="ct='neigh';viewU='${peer.id}';go('comm');render()"><div style="font-weight:800;font-size:1.05rem;line-height:1.2">${esc(peer.name)}</div><div style="font-size:.82rem;color:#6b7280">${esc(peer.username || "")} · <span style="color:#16a34a;font-weight:700">${_('Activo ahora', 'Aktibo orain')}</span></div></div></div>`
-      + `<div class="ig-feed">${chatMsgs.length ? chatMsgs.map(m => { const mine = String(m.sender_id) == String(sbUid), tm = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "", pl = m.plan_id ? db.plans.find(x => String(x.id) == String(m.plan_id)) : null; let card = ""; if (pl && pl.prop) { const q = pl.prop, meN = db.u.name, okMe = q.acc.includes(meN), canCancel = q.st === 'draft' || q.st === 'sent'; card = `<div style="margin-top:.55rem;background:#fff;color:#111827;border-radius:14px;padding:.75rem;border:1px solid #e5e7eb;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.06)"><div style="font-weight:800;font-size:.93rem">🤝 ${esc(pl.t[L()] || pl.t.es)}</div><div style="font-size:.8rem;color:#6b7280;margin:.2rem 0">📅 ${esc(pl.w)} · ${pl.h} h</div><div style="font-size:.8rem;font-weight:700;color:#4f46e5;margin:.3rem 0">${PS[q.st][L()]} (${q.acc.length}/2)</div>${q.st == 'draft' ? (!okMe ? `<button class="btn s" style="width:100%;margin-top:.35rem;min-height:auto;padding:.5rem;border-radius:10px;font-size:.9rem" data-a="acc" data-v="${pl.id}" data-n="${esc(meN)}">✓ ${_('Aceptar plan conjunto', 'Plan bateratua onartu')}</button>` : `<div style="font-size:.8rem;color:#16a34a;font-weight:700">✓ ${_('Has aceptado · esperando a', 'Onartu duzu · zain:')} ${esc(peer.name)}</div>`) : ""}${canCancel ? `<button class="btn g" style="width:100%;margin-top:.4rem;min-height:38px;padding:.35rem;border-radius:10px;font-size:.84rem;color:var(--r);border-color:var(--r)" data-a="pcancel_yes" data-v="${pl.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>` : ""}</div>`; } return mine ? `<div class="ig-me">${esc(m.text)}${card}${tm ? `<div style="font-size:.65rem;opacity:.75;text-align:right;margin-top:.2rem">${tm}</div>` : ""}</div>` : `<div class="ig-them">${avImg(peer, 28)}<div class="ig-bubble">${esc(m.text)}${card}${tm ? `<div style="font-size:.65rem;color:#9ca3af;margin-top:.2rem">${tm}</div>` : ""}</div></div>`; }).join("") : `<div style="text-align:center;margin:2rem 0"><div class="ig-ring" style="margin-bottom:.5rem">${avImg(peer, 64)}</div><div style="font-weight:800">${esc(peer.name)}</div><div class="mut" style="font-size:.85rem">${esc(peer.username || "")} · Hurbil Bilbao</div><p class="mut" style="font-size:.85rem;margin-top:.5rem">${_('Envía un mensaje para empezar la conversación', 'Bidali mezu bat elkarrizketa hasteko')}</p></div>`}</div>`
+      + `<div class="ig-feed">${chatMsgs.length ? chatMsgs.map(m => {
+        const mine = String(m.sender_id) == String(sbUid);
+        const tm = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "";
+        const pl = m.plan_id ? db.plans.find(x => String(x.id) == String(m.plan_id)) : null;
+        let card = "";
+        if (pl && pl.prop) {
+          const q = pl.prop, meN = db.u.name, okMe = q.acc.includes(meN), canCancel = q.st === 'draft' || q.st === 'sent';
+          const stTxt = planStatusLabel(pl);
+          const cancelUi = canCancel ? (String(askDelPlan) === String(pl.id)
+            ? cancelPlanBox(pl.id)
+            : `<button class="btn g" style="width:100%;margin-top:.4rem;min-height:38px;padding:.35rem;border-radius:10px;font-size:.84rem;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${pl.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
+          card = `<div style="margin-top:.55rem;background:#fff;color:#111827;border-radius:14px;padding:.75rem;border:1px solid #e5e7eb;text-align:left;box-shadow:0 2px 8px rgba(0,0,0,.06)"><div style="font-weight:800;font-size:.93rem">🤝 ${esc(pl.t[L()] || pl.t.es)}</div><div style="font-size:.8rem;color:#6b7280;margin:.2rem 0">📅 ${esc(pl.w)} · ${pl.h} h</div><div style="font-size:.82rem;font-weight:800;color:${q.st === 'cancelled' ? '#C0463F' : '#4f46e5'};margin:.3rem 0">${esc(stTxt)}${q.st !== 'cancelled' ? ` (${q.acc.length}/2)` : ""}</div>${q.st == 'draft' ? (!okMe ? `<button class="btn s" style="width:100%;margin-top:.35rem;min-height:auto;padding:.5rem;border-radius:10px;font-size:.9rem" data-a="acc" data-v="${pl.id}" data-n="${esc(meN)}">✓ ${_('Aceptar plan conjunto', 'Plan bateratua onartu')}</button>` : `<div style="font-size:.8rem;color:#16a34a;font-weight:700">✓ ${_('Has aceptado · esperando a', 'Onartu duzu · zain:')} ${esc(peer.name)}</div>`) : ""}${cancelUi}</div>`;
+        }
+        return mine ? `<div class="ig-me">${esc(m.text)}${card}${tm ? `<div style="font-size:.65rem;opacity:.75;text-align:right;margin-top:.2rem">${tm}</div>` : ""}</div>` : `<div class="ig-them">${avImg(peer, 28)}<div class="ig-bubble">${esc(m.text)}${card}${tm ? `<div style="font-size:.65rem;color:#9ca3af;margin-top:.2rem">${tm}</div>` : ""}</div></div>`;
+      }).join("") : `<div style="text-align:center;margin:2rem 0"><div class="ig-ring" style="margin-bottom:.5rem">${avImg(peer, 64)}</div><div style="font-weight:800">${esc(peer.name)}</div><div class="mut" style="font-size:.85rem">${esc(peer.username || "")} · Hurbil Bilbao</div><p class="mut" style="font-size:.85rem;margin-top:.5rem">${_('Envía un mensaje para empezar la conversación', 'Bidali mezu bat elkarrizketa hasteko')}</p></div>`}</div>`
       + `<div class="ig-bar"><input aria-label="${_('Escribe un mensaje', 'Idatzi mezu bat')}" placeholder="${_('Envía un mensaje...', 'Bidali mezu bat...')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="ig-send" data-a="send" data-v="dm:${dmUser}">${_('Enviar', 'Bidali')}</button></div></div>`;
   }
   const cloudTeam = sbUid ? dmList.filter(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == TEAM_ID) || (String(m.sender_id) == TEAM_ID && String(m.receiver_id) == String(sbUid))) : [];
@@ -1016,8 +1049,8 @@ function act(el) {
       return;
     }
     case 'md': md = v; draftChat = ""; break;
-    case 'openchat': md = null; dmUser = null; mt = 'friends'; draftChat = ""; go('chat'); break;
-    case 'dmback': dmUser = null; mt = 'friends'; draftChat = ""; break;
+    case 'openchat': md = null; dmUser = null; mt = 'friends'; draftChat = ""; askDelPlan = null; go('chat'); break;
+    case 'dmback': dmUser = null; mt = 'friends'; draftChat = ""; askDelPlan = null; break;
     case 'close': md = null; draftChat = ""; break;
     case 'go': md = null; draftChat = ""; go(v); break;
     case 'tm': mt = v; draftChat = ""; if (v == 'team' && dmList.length) { lastSeenDm = Math.max(...dmList.map(x => x.id || 0)); localStorage.setItem('hurbil_seen_dm', String(lastSeenDm)); } break;
@@ -1144,18 +1177,24 @@ function act(el) {
         break;
       }
       busyPlanIds.add(pidStr);
-      p.prop = null;
-      p.accU = null;
-      p.m = [p.ownerName || db.u.name];
+      const whoCancelled = db.u.name || fn() || _('un participante', 'parte-hartzaile batek');
+      const titleEs = p.t?.es || p.t?.[0] || 'Plan conjunto';
+      p.prop = { ...(p.prop || {}), st: 'cancelled', by: whoCancelled };
       p.msgs = p.msgs || [];
-      p.msgs.push({ n: 'Hurbil', t: _('✕ El plan conjunto ha sido cancelado antes de ser aceptado por Hurbil.', '✕ Plan bateratua bertan behera utzi da Hurbilek onartu aurretik.') });
+      p.msgs.push({ n: 'Hurbil', t: `✕ Plan "${titleEs}" cancelado por ${whoCancelled}.` });
+      const peerId = String(p.ownerId) === String(sbUid) ? p.accU : p.ownerId;
+      const cancelMsg = `✕ Plan "${titleEs}" cancelado por ${whoCancelled}`;
+      if (sb && sbUid && peerId) {
+        dmList.push({ sender_id: sbUid, receiver_id: peerId, text: cancelMsg, created_at: new Date().toISOString() });
+        sb.from('direct_messages').insert({ sender_id: sbUid, receiver_id: peerId, text: cancelMsg }).then(() => {});
+      }
       save();
       if (sb) {
         sb.from('plans').upsert({ id: pidStr, data: p }).then(() => { busyPlanIds.delete(pidStr); syncCloud(); });
       } else {
         busyPlanIds.delete(pidStr);
       }
-      toast(_('Plan compartido cancelado.', 'Plan bateratua bertan behera utzita.'));
+      toast(cancelMsg);
       break;
     }
     case 'delreq_ask': { askDelReq = String(rawId); break; }
@@ -1190,7 +1229,7 @@ function act(el) {
     }
     case 'uprof': { viewU = (viewU == v ? null : v); break; }
     case 'dm': {
-      dmUser = v; md = null; mt = 'friends'; draftChat = "";
+      dmUser = v; md = null; mt = 'friends'; draftChat = ""; askDelPlan = null;
       if (dmList.length) { lastSeenDm = Math.max(...dmList.map(x => x.id || 0)); localStorage.setItem('hurbil_seen_dm', String(lastSeenDm)); }
       go('chat'); break;
     }
