@@ -1411,4 +1411,63 @@ addEventListener('hashchange', () => {
     return;
   }
   stopSay();
-  go(location.hash.slice(1) || 'home
+  go(location.hash.slice(1) || 'home');
+  render();
+});
+render();
+ensureSW();
+syncCloud();
+setInterval(() => { if (sbUid || admOk || STANDALONE_ROLE) syncCloud(true); }, 4000);
+function endSplash() {
+  const sp = document.getElementById('splash');
+  if (!sp || sp.dataset.done) return;
+  sp.dataset.done = '1';
+  sp.style.opacity = '0';
+  setTimeout(() => sp.remove(), 500);
+}
+(() => {
+  if (STANDALONE_ROLE) return;
+  const v = document.getElementById('splash-vid');
+  if (!v) return;
+  v.muted = true;
+  v.play().catch(() => {});
+  v.onended = endSplash;
+  v.onerror = endSplash;
+  setTimeout(endSplash, 7000);
+})();
+(() => {
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#F6F7F5';
+    ctx.fillRect(0, 0, 512, 512);
+    const pad = 86, max = 512 - pad * 2, sc = Math.min(max / im.width, max / im.height);
+    const dw = im.width * sc, dh = im.height * sc;
+    ctx.drawImage(im, (512 - dw) / 2, (512 - dh) / 2, dw, dh);
+    const png = c.toDataURL('image/png');
+    const appName = STANDALONE_ROLE === 'admin' ? 'Hurbil Admin' : STANDALONE_ROLE === 'work' ? 'Hurbil Trabajadores' : 'Hurbil · Siempre cerca de ti';
+    const shortName = STANDALONE_ROLE === 'admin' ? 'Hurbil Admin' : STANDALONE_ROLE === 'work' ? 'Trabajadores' : 'Hurbil';
+    const startUrl = location.origin + '/Hurbil/' + (STANDALONE_ROLE ? '#' + STANDALONE_ROLE : '');
+    const mf = {
+      name: appName,
+      short_name: shortName,
+      start_url: startUrl,
+      scope: location.origin + '/Hurbil/',
+      display: 'standalone',
+      background_color: '#F6F7F5',
+      theme_color: '#2D5373',
+      icons: [
+        { src: png, sizes: '192x192', type: 'image/png', purpose: 'any' },
+        { src: png, sizes: '512x512', type: 'image/png', purpose: 'any' }
+      ]
+    };
+    const lk = document.getElementById('mf-link');
+    if (lk) lk.href = URL.createObjectURL(new Blob([JSON.stringify(mf)], { type: 'application/manifest+json' }));
+  };
+  im.src = '/Hurbil/logo.png';
+})();
+</script>
+</body>
+</html>
