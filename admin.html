@@ -52,13 +52,14 @@ const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorz
 const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
 const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Ayuda con el móvil y trámites', 'Otro servicio'];
 const ST = { pending: 'Pendiente de asignar', accepted: 'Aceptada', rejected: 'Rechazada', assigned: 'Acompañante asignado', ongoing: 'En curso', done: 'Completada' };
+const PST = { draft: 'Esperando aceptación de ambos', sent: 'Pendiente de Hurbil', accepted: 'Aceptado por Hurbil', rejected: 'Rechazado por Hurbil' };
 const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
 const toast = m => { const e = document.getElementById('toast'); e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
 
 let ok = false, err = false, tab = 'reqs';
 try { ok = sessionStorage.getItem('hurbil_adm') === '1'; } catch (e) {}
-let reqs = [], plans = [], users = [], teamMsgs = [], drafts = {};
+let reqs = [], plans = [], users = [], teamMsgs = [], drafts = {}, dbErr = "";
 let lastSnap = "", userBusyUntil = 0;
 
 const markBusy = () => { userBusyUntil = Date.now() + 4000; };
@@ -71,6 +72,13 @@ const isTyping = () => {
   const ae = document.activeElement;
   return ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName);
 };
+
+function genPins() {
+  const p1 = String(1000 + Math.floor(Math.random() * 9000));
+  let p2;
+  do { p2 = String(1000 + Math.floor(Math.random() * 9000)); } while (p2 === p1);
+  return { pin: p1, pinOut: p2 };
+}
 
 function loginAdmin() {
   const inp = document.getElementById('pw');
@@ -93,39 +101,36 @@ function logoutAdmin() {
 }
 
 async function loadAll(force = false) {
-  if (!ok) {
-    if (force) render();
-    return;
-  }
-  if (!sb) {
+  if (!ok || !sb) {
     if (force) render();
     return;
   }
   try {
-    const [{ data: rData }, { data: pData }, { data: uData }, { data: t1 }, { data: t2 }] = await Promise.all([
+    const [rRes, pRes, uRes, mRes] = await Promise.all([
       sb.from('requests').select('*').order('id', { ascending: false }),
       sb.from('plans').select('*'),
       sb.from('profiles').select('*'),
-      sb.from('direct_messages').select('*').eq('sender_id', TEAM_ID).order('id', { ascending: true }),
-      sb.from('direct_messages').select('*').eq('receiver_id', TEAM_ID).order('id', { ascending: true })
+      sb.from('direct_messages').select('*').order('id', { ascending: true })
     ]);
-    const nextReqs = rData ? rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id })) : reqs;
-    const nextPlans = pData ? pData.filter(p => !String(p.id).startsWith('story_')).map(p => ({ ...(p.data || {}), id: p.id })) : plans;
-    const nextUsers = uData || users;
-    let nextMsgs = teamMsgs;
-    if (t1 || t2) {
-      const merged = [...(t1 || []), ...(t2 || [])];
-      const byId = new Map();
-      merged.forEach(m => byId.set(m.id, m));
-      nextMsgs = [...byId.values()].sort((a, b) => (a.id || 0) - (b.id || 0));
-    }
-    const snap = JSON.stringify({ nextReqs, nextPlans, nextUsers, nextMsgs });
+    dbErr = rRes.error?.message || mRes.error?.message || pRes.error?.message || "";
+    const rData = rRes.data;
+    const pData = pRes.data;
+    const uData = uRes.data;
+    const mData = mRes.data;
+
+    const nextReqs = Array.isArray(rData) ? rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id })) : reqs;
+    const nextPlans = Array.isArray(pData) ? pData.filter(p => !String(p.id).startsWith('story_')).map(p => ({ ...(p.data || {}), id: p.id })) : plans;
+    const nextUsers = Array.isArray(uData) ? uData : users;
+    const nextMsgs = Array.isArray(mData) ? mData.filter(m => String(m.sender_id) === TEAM_ID || String(m.receiver_id) === TEAM_ID) : teamMsgs;
+
+    const snap = JSON.stringify({ nextReqs, nextPlans, nextUsers, nextMsgs, dbErr });
     reqs = nextReqs; plans = nextPlans; users = nextUsers; teamMsgs = nextMsgs;
     if (force || (snap !== lastSnap && !isTyping())) {
       lastSnap = snap;
       render();
     }
   } catch (e) {
+    dbErr = e.message || String(e);
     if (force) render();
   }
 }
@@ -133,10 +138,15 @@ async function loadAll(force = false) {
 async function setReqField(id, field, val) {
   const r = reqs.find(x => String(x.id) === String(id));
   if (!r || !sb) return;
-  if (field === 'w') { r.w = val; if (val && r.st === 'pending') r.st = 'assigned'; }
-  else r[field] = val;
-  await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast('Solicitud actualizada');
+  if (field === 'w') {
+    r.w = val;
+    if (val && r.st === 'pending') r.st = 'assigned';
+  } else {
+    r[field] = val;
+  }
+  const { error } = await sb.from('requests').update({ data: r }).eq('id', r.id);
+  if (error) toast('Error: ' + error.message);
+  else toast('Solicitud actualizada');
   loadAll(true);
 }
 
@@ -147,12 +157,23 @@ async function delReq(id) {
   loadAll(true);
 }
 
-async function setPlanSt(id, st) {
+async function setPlanField(id, field, val) {
   const p = plans.find(x => String(x.id) === String(id));
   if (!p || !sb) return;
-  p.prop = p.prop ? { ...p.prop, st } : { st, acc: p.m || [] };
-  await sb.from('plans').upsert({ id: String(p.id), data: p });
-  toast('Plan actualizado');
+  if (field === 'w') {
+    p.wWorker = val;
+    if (val && p.prop && p.prop.st === 'sent') p.prop.st = 'accepted';
+  } else if (field === 'st') {
+    p.prop = p.prop ? { ...p.prop, st: val } : { st: val, acc: p.m || [] };
+    if (val === 'accepted' && !p.pin) {
+      const pins = genPins();
+      p.pin = pins.pin;
+      p.pinOut = pins.pinOut;
+    }
+  }
+  const { error } = await sb.from('plans').upsert({ id: String(p.id), data: p });
+  if (error) toast('Error: ' + error.message);
+  else toast('Plan actualizado');
   loadAll(true);
 }
 
@@ -175,8 +196,9 @@ async function sendTeamReply(uid) {
   if (!txt || !sb) return;
   drafts[uid] = "";
   userBusyUntil = 0;
-  await sb.from('direct_messages').insert({ sender_id: TEAM_ID, receiver_id: uid, text: txt });
-  toast('Respuesta enviada');
+  const { error } = await sb.from('direct_messages').insert({ sender_id: TEAM_ID, receiver_id: String(uid), text: txt });
+  if (error) toast('Error al enviar: ' + error.message);
+  else toast('Respuesta enviada');
   loadAll(true);
 }
 
@@ -184,7 +206,7 @@ function render() {
   const top = document.getElementById('top-act');
   const app = document.getElementById('app');
   if (!app) return;
-  if (top) top.innerHTML = ok ? `<button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="logoutAdmin()">Salir</button>` : "";
+  if (top) top.innerHTML = ok ? `<div class="row"><button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="loadAll(true)">🔄</button><button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="logoutAdmin()">Salir</button></div>` : "";
   if (!ok) {
     app.innerHTML = `<div class="card">
       <h2>Acceso Administración</h2>
@@ -195,8 +217,9 @@ function render() {
     </div>`;
     return;
   }
-  const threadIds = [...new Set(teamMsgs.map(m => m.sender_id === TEAM_ID ? m.receiver_id : m.sender_id))].filter(Boolean);
-  let body = `<div class="row" style="margin-bottom:.8rem">
+  const threadIds = [...new Set(teamMsgs.map(m => String(m.sender_id) === TEAM_ID ? String(m.receiver_id) : String(m.sender_id)))].filter(Boolean);
+  let body = (dbErr ? `<div class="card" style="border:2px solid var(--r);color:var(--r)"><b>Aviso Supabase:</b> ${esc(dbErr)}</div>` : "")
+    + `<div class="row" style="margin-bottom:.8rem">
     <button type="button" class="btn ${tab === 'reqs' ? 's' : 'g'}" style="flex:1" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length})</button>
     <button type="button" class="btn ${tab === 'plans' ? 's' : 'g'}" style="flex:1" onclick="tab='plans';render()">🤝 Planes (${plans.length})</button>
     <button type="button" class="btn ${tab === 'msgs' ? 's' : 'g'}" style="flex:1" onclick="tab='msgs';render()">💬 Mensajes (${threadIds.length})</button>
@@ -219,26 +242,32 @@ function render() {
       </div>
     </div>`).join('') : `<div class="card"><p class="mut">No hay solicitudes registradas.</p></div>`;
   } else if (tab === 'plans') {
-    body += plans.length ? plans.map(p => `<div class="card">
-      <div class="row" style="justify-content:space-between"><span class="bd">${p.prop ? p.prop.st : 'Abierto'}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delPlan('${p.id}')">🗑️</button></div>
-      <p><b>${esc(p.t?.es || p.t || 'Plan')}</b></p>
-      <p class="mut">📅 ${esc(p.w || '')} · ${(p.m || []).map(esc).join(' + ')}</p>
-      <div class="row" style="margin-top:.6rem">
-        <button type="button" class="btn s" style="flex:1" onclick="setPlanSt('${p.id}','accepted')">✓ Aceptar</button>
-        <button type="button" class="btn r" style="flex:1" onclick="setPlanSt('${p.id}','rejected')">✕ Rechazar</button>
-      </div>
-    </div>`).join('') : `<div class="card"><p class="mut">No hay planes publicados.</p></div>`;
+    body += plans.length ? plans.map(p => {
+      const stLabel = p.prop ? (PST[p.prop.st] || p.prop.st) : 'Abierto en Comunidad';
+      return `<div class="card">
+        <div class="row" style="justify-content:space-between"><span class="bd">${stLabel}</span><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delPlan('${p.id}')">🗑️</button></div>
+        <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(p.t?.es || p.t || 'Plan')}</b></p>
+        <p class="mut" style="margin:.2rem 0">📅 ${esc(p.w || '')} · <b>${p.h || 1} h</b> · ${(p.m || []).map(esc).join(' + ')}</p>
+        ${p.pin ? `<p style="margin:.3rem 0">🔑 PIN Entrada: <b>${p.pin}</b> · PIN Salida: <b>${p.pinOut || '-'}</b></p>` : ''}
+        <label>Trabajador asignado al plan</label>
+        <select onchange="setPlanField('${p.id}','w',this.value)"><option value="">- Sin asignar -</option>${W.map(w => `<option value="${w}" ${p.wWorker === w ? 'selected' : ''}>${w}</option>`).join('')}</select>
+        <div class="row" style="margin-top:.8rem">
+          <button type="button" class="btn s" style="flex:1" onclick="setPlanField('${p.id}','st','accepted')">✓ Aceptar plan</button>
+          <button type="button" class="btn r" style="flex:1" onclick="setPlanField('${p.id}','st','rejected')">✕ Rechazar plan</button>
+        </div>
+      </div>`;
+    }).join('') : `<div class="card"><p class="mut">No hay planes publicados.</p></div>`;
   } else if (tab === 'msgs') {
     body += threadIds.length ? threadIds.map(uid => {
-      const u = users.find(x => x.id === uid) || { name: 'Usuario', username: '' };
-      const list = teamMsgs.filter(m => (m.sender_id === uid && m.receiver_id === TEAM_ID) || (m.sender_id === TEAM_ID && m.receiver_id === uid));
+      const u = users.find(x => String(x.id) === String(uid)) || { name: 'Usuario (' + uid.slice(0, 6) + ')', username: '' };
+      const list = teamMsgs.filter(m => (String(m.sender_id) === String(uid) && String(m.receiver_id) === TEAM_ID) || (String(m.sender_id) === TEAM_ID && String(m.receiver_id) === String(uid)));
       return `<div class="card"><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span>
-        <div class="msgs">${list.map(m => `<div class="m ${m.sender_id === TEAM_ID ? 'me' : ''}"><div>${esc(m.text)}</div></div>`).join('')}</div>
+        <div class="msgs">${list.map(m => `<div class="m ${String(m.sender_id) === TEAM_ID ? 'me' : ''}"><div>${esc(m.text)}</div></div>`).join('')}</div>
         <div class="row"><input class="grow" placeholder="Responder como Equipo Hurbil..." value="${esc(drafts[uid] || '')}" oninput="drafts['${uid}']=this.value" onkeydown="if(event.key==='Enter')sendTeamReply('${uid}')"><button type="button" class="btn" onclick="sendTeamReply('${uid}')">Enviar</button></div>
       </div>`;
     }).join('') : `<div class="card"><p class="mut">No hay mensajes para el equipo Hurbil.</p></div>`;
   } else {
-    body += `<div class="card"><h3>Cuentas registradas (${users.length})</h3>${users.map(u => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><div><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span><br><small class="mut">${esc(u.contact || '')} · ${esc(u.addr || 'Bilbao')}</small></div><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delUser('${u.id}')">🗑️</button></div>`).join('')}</div>
+    body += `<div class="card"><h3>Cuentas registradas (${users.length})</h3>${users.map(u => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><div><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span><br><small class="mut">${esc(u.contact \vert{}\vert{} '')} ·${esc(u.addr || 'Bilbao')}</small></div><button type="button" class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delUser('${u.id}')">🗑️</button></div>`).join('')}</div>
     <div class="card"><h3>PIN de Trabajadores</h3>${W.map(n => `<p>${n}: <b>${WP[n]}</b></p>`).join('')}</div>`;
   }
   app.innerHTML = body;
