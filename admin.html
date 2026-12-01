@@ -26,7 +26,7 @@ main{max-width:720px;margin:auto;padding:1rem 1rem 5rem}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
 .btn.r{background:var(--r);border-color:var(--r);color:#fff}
-input,select{font:inherit;width:100%;padding:.7rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
+input,select{font:inherit;font-size:16px;width:100%;padding:.7rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
 label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 .bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:2rem;padding:.15rem .75rem;font-weight:800;font-size:.85rem}
 .mut{color:var(--m)}
@@ -44,8 +44,9 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
 <div id="toast" hidden></div>
 <script>
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
-const SB_KEY = 'sb_publishable_ll16eY2egVrjwMzbDqrs0Q_2EK05T2C';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
+
 const TEAM_ID = 'hurbil_team';
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
 const WP = { 'Aimar Fernandez': '8787', 'Ander Herrera': '0820', 'Eder Fernandez': '2008', 'Eidan Irastorza': '6334' };
@@ -57,9 +58,24 @@ const toast = m => { const e = document.getElementById('toast'); e.textContent =
 
 let ok = sessionStorage.getItem('hurbil_adm') === '1', err = false, tab = 'reqs';
 let reqs = [], plans = [], users = [], teamMsgs = [], drafts = {};
+let lastSnap = "", userBusyUntil = 0;
 
-async function loadAll() {
-  if (!ok) { render(); return; }
+const markBusy = () => { userBusyUntil = Date.now() + 4000; };
+document.addEventListener('pointerdown', markBusy, true);
+document.addEventListener('focusin', markBusy, true);
+document.addEventListener('input', markBusy, true);
+
+const isTyping = () => {
+  if (Date.now() < userBusyUntil) return true;
+  const ae = document.activeElement;
+  return ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName);
+};
+
+async function loadAll(force = false) {
+  if (!ok) {
+    if (force) render();
+    return;
+  }
   const [{ data: rData }, { data: pData }, { data: uData }, { data: t1 }, { data: t2 }] = await Promise.all([
     sb.from('requests').select('*').order('id', { ascending: false }),
     sb.from('plans').select('*'),
@@ -67,35 +83,39 @@ async function loadAll() {
     sb.from('direct_messages').select('*').eq('sender_id', TEAM_ID).order('id', { ascending: true }),
     sb.from('direct_messages').select('*').eq('receiver_id', TEAM_ID).order('id', { ascending: true })
   ]);
-  if (rData) reqs = rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id }));
-  if (pData) plans = pData.filter(p => !String(p.id).startsWith('story_')).map(p => ({ ...(p.data || {}), id: p.id }));
-  if (uData) users = uData;
-  const merged = [...(t1 || []), ...(t2 || [])];
-  const byId = new Map();
-  merged.forEach(m => byId.set(m.id, m));
-  teamMsgs = [...byId.values()].sort((a, b) => (a.id || 0) - (b.id || 0));
-  if (!document.activeElement || !['INPUT', 'SELECT'].includes(document.activeElement.tagName)) render();
+  const nextReqs = rData ? rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id })) : reqs;
+  const nextPlans = pData ? pData.filter(p => !String(p.id).startsWith('story_')).map(p => ({ ...(p.data || {}), id: p.id })) : plans;
+  const nextUsers = uData || users;
+  let nextMsgs = teamMsgs;
+  if (t1 || t2) {
+    const merged = [...(t1 || []), ...(t2 || [])];
+    const byId = new Map();
+    merged.forEach(m => byId.set(m.id, m));
+    nextMsgs = [...byId.values()].sort((a, b) => (a.id || 0) - (b.id || 0));
+  }
+  const snap = JSON.stringify({ nextReqs, nextPlans, nextUsers, nextMsgs });
+  reqs = nextReqs; plans = nextPlans; users = nextUsers; teamMsgs = nextMsgs;
+  if (force || (snap !== lastSnap && !isTyping())) {
+    lastSnap = snap;
+    render();
+  }
 }
 
 async function setReqField(id, field, val) {
   const r = reqs.find(x => String(x.id) === String(id));
   if (!r) return;
-  if (field === 'w') {
-    r.w = val;
-    if (val && r.st === 'pending') r.st = 'assigned';
-  } else {
-    r[field] = val;
-  }
+  if (field === 'w') { r.w = val; if (val && r.st === 'pending') r.st = 'assigned'; }
+  else r[field] = val;
   await sb.from('requests').update({ data: r }).eq('id', r.id);
   toast('Solicitud actualizada');
-  loadAll();
+  loadAll(true);
 }
 
 async function delReq(id) {
   if (!confirm('¿Borrar esta solicitud definitivamente?')) return;
   await sb.from('requests').delete().eq('id', id);
   toast('Solicitud borrada');
-  loadAll();
+  loadAll(true);
 }
 
 async function setPlanSt(id, st) {
@@ -104,37 +124,38 @@ async function setPlanSt(id, st) {
   p.prop = p.prop ? { ...p.prop, st } : { st, acc: p.m || [] };
   await sb.from('plans').upsert({ id: String(p.id), data: p });
   toast('Plan actualizado');
-  loadAll();
+  loadAll(true);
 }
 
 async function delPlan(id) {
   if (!confirm('¿Borrar este plan?')) return;
   await sb.from('plans').delete().eq('id', String(id));
   toast('Plan borrado');
-  loadAll();
+  loadAll(true);
 }
 
 async function delUser(id) {
   if (!confirm('¿Eliminar este perfil de la app?')) return;
   await sb.from('profiles').delete().eq('id', id);
   toast('Cuenta eliminada');
-  loadAll();
+  loadAll(true);
 }
 
 async function sendTeamReply(uid) {
   const txt = (drafts[uid] || "").trim();
   if (!txt) return;
   drafts[uid] = "";
+  userBusyUntil = 0;
   await sb.from('direct_messages').insert({ sender_id: TEAM_ID, receiver_id: uid, text: txt });
   toast('Respuesta enviada');
-  loadAll();
+  loadAll(true);
 }
 
 function render() {
   document.getElementById('top-act').innerHTML = ok ? `<button class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="ok=false;sessionStorage.removeItem('hurbil_adm');render()">Salir</button>` : "";
   const app = document.getElementById('app');
   if (!ok) {
-    app.innerHTML = `<div class="card"><h2>Acceso Administración</h2><label for="pw">Contraseña</label><input id="pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')document.getElementById('btn-in').click()">${err ? `<p style="color:var(--r);font-weight:800">Contraseña incorrecta</p>` : ""}<button id="btn-in" class="btn s" style="width:100%;margin-top:1rem" onclick="if(document.getElementById('pw').value==='hurbil2026'){ok=true;err=false;sessionStorage.setItem('hurbil_adm','1');loadAll()}else{err=true;render()}">Entrar al panel</button></div>`;
+    app.innerHTML = `<div class="card"><h2>Acceso Administración</h2><label for="pw">Contraseña</label><input id="pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')document.getElementById('btn-in').click()">${err ? `<p style="color:var(--r);font-weight:800">Contraseña incorrecta</p>` : ""}<button id="btn-in" class="btn s" style="width:100%;margin-top:1rem" onclick="if(document.getElementById('pw').value==='hurbil2026'){ok=true;err=false;sessionStorage.setItem('hurbil_adm','1');userBusyUntil=0;loadAll(true)}else{err=true;render()}">Entrar al panel</button></div>`;
     return;
   }
   const threadIds = [...new Set(teamMsgs.map(m => m.sender_id === TEAM_ID ? m.receiver_id : m.sender_id))].filter(Boolean);
@@ -180,13 +201,13 @@ function render() {
       </div>`;
     }).join('') : `<div class="card"><p class="mut">No hay mensajes para el equipo Hurbil.</p></div>`;
   } else {
-    body += `<div class="card"><h3>Cuentas registradas (${users.length})</h3>${users.map(u => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><div><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span><br><small class="mut">${esc(u.contact || '')} · ${esc(u.addr || 'Bilbao')}</small></div><button class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delUser('${u.id}')">🗑️</button></div>`).join('')}</div>
+    body += `<div class="card"><h3>Cuentas registradas (${users.length})</h3>${users.map(u => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><div><b>${esc(u.name)}</b> <span class="mut">${esc(u.username || '')}</span><br><small class="mut">${esc(u.contact \vert{}\vert{} '')} ·${esc(u.addr || 'Bilbao')}</small></div><button class="btn r" style="min-height:36px;padding:.2rem .7rem" onclick="delUser('${u.id}')">🗑️</button></div>`).join('')}</div>
     <div class="card"><h3>PIN de Trabajadores</h3>${W.map(n => `<p>${n}: <b>${WP[n]}</b></p>`).join('')}</div>`;
   }
   app.innerHTML = body;
 }
-setInterval(loadAll, 4000);
-loadAll();
+setInterval(() => loadAll(false), 5000);
+loadAll(true);
 </script>
 </body>
 </html>
