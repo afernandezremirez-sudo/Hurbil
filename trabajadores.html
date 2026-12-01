@@ -16,7 +16,7 @@ main{max-width:720px;margin:auto;padding:1rem 1rem 5rem}
 .card{background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:1.1rem;margin:.8rem 0;box-shadow:0 1px 4px #1e293b0f}
 .row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
-.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.7rem 1.1rem;font:inherit;font-weight:800;min-height:46px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem}
+.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.7rem 1.1rem;font:inherit;font-weight:800;min-height:46px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;text-decoration:none}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
 input,select{font:inherit;font-size:16px;width:100%;padding:.7rem .9rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
@@ -241,6 +241,7 @@ function render() {
   body += reqs.map(r => {
     const kIn = 'req_in_' + r.id;
     const kOut = 'req_out_' + r.id;
+    const telHref = String(r.phone || '').replace(/[^+\d]/g, '');
     let pinUi = '';
     if (r.st === 'done') {
       pinUi = `<p style="color:var(--s);font-weight:800">✅ Completado (${esc(r.startedAt || '')} – ${esc(r.endedAt || '')})</p>`;
@@ -252,7 +253,10 @@ function render() {
     }
     return `<div class="card">
       <div class="row" style="justify-content:space-between"><span class="bd">${ST[r.st] || r.st}</span><span class="mut">Solicitud individual</span></div>
-      <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
+      <div class="row" style="justify-content:space-between;margin:.4rem 0">
+        <p style="font-size:1.1rem;margin:0"><b>${esc(r.cli || 'Cliente')}</b> · ${esc(r.phone || '')}</p>
+        ${telHref ? `<a class="btn g" style="min-height:36px;padding:.2rem .75rem;font-size:.9rem" href="tel:${telHref}">📞 Llamar</a>` : ''}
+      </div>
       <p style="margin:.2rem 0">${C[r.c] || 'Servicio'} ${r.t ? ': ' + esc(r.t) : ''} · <b>${r.hTot || 1} h</b></p>
       <p class="mut" style="margin:.2rem 0">📍 ${esc(r.addr || '')}</p>
       <p class="mut" style="margin:.2rem 0">📅 ${(r.ses || []).map(s => `${s.d} ${s.t} (${s.h}h)`).join(' | ')}</p>
