@@ -136,7 +136,7 @@ function render() {
     $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:2rem auto">
       <h2>🔐 Acceso Equipo Hurbil</h2>
       <p class="mut">Introduce la clave de administración para gestionar solicitudes, planes confirmados y fichajes por PIN.</p>
-      <input id="apw" type="password" placeholder="Contraseña (hurbil2026)" onkeydown="if(event.key==='Enter')tryUnlock()">
+      <input id="apw" type="password" placeholder="Contraseña" onkeydown="if(event.key==='Enter')tryUnlock()">
       <button class="btn s" style="width:100%;margin-top:.8rem" onclick="tryUnlock()">Entrar al panel</button>
     </div>`;
     return;
