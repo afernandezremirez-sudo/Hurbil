@@ -4,9 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Pragma" content="no-cache">
-<meta http-equiv="Expires" content="0">
-<title>Hurbil · Administración</title>
+<title>Hurbil Admin · Panel de gestión y fichaje</title>
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -15,368 +13,403 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--t);font:1rem/1.5 Nunito,system-ui,sans-serif}
 header{background:var(--c);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
-.hw{max-width:960px;margin:auto;padding:.75rem 1rem;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;justify-content:space-between}
-.lg{display:flex;align-items:center;gap:.65rem}
-.lg img{width:40px;height:40px;border-radius:10px;object-fit:contain}
-.lg b{display:block;font-size:1.05rem}
-.lg small{color:var(--m);font-weight:700}
-main{max-width:960px;margin:auto;padding:1rem 1rem 4rem}
-.card{background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:1.1rem;margin:.8rem 0;box-shadow:0 1px 4px #1e293b0f}
+.hw{max-width:860px;margin:auto;padding:.75rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+main{max-width:860px;margin:auto;padding:1rem 1rem 5rem}
+h1,h2,h3{margin:.2rem 0;font-weight:800}
+.card{background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:1.1rem;margin:.85rem 0;box-shadow:0 1px 4px #1e293b0f}
 .row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
-.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:12px;padding:.65rem 1.1rem;font-weight:800;font-size:.95rem;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;text-decoration:none}
+.btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.65rem 1.1rem;font-weight:800;cursor:pointer;min-height:46px;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:.35rem}
 .btn:hover{background:var(--ph)}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
 .btn.r{background:var(--r);border-color:var(--r)}
 .tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
-.bd{display:inline-block;background:var(--sb);color:var(--t);border:1px solid var(--sbd);border-radius:999px;padding:.15rem .75rem;font-weight:800;font-size:.82rem}
+.bd{display:inline-block;padding:.25rem .8rem;border-radius:999px;font-weight:800;font-size:.86rem;border:1px solid var(--sbd);background:var(--sb)}
+.bd.ok{background:#ECFDF5;border-color:#16A34A;color:#15803D}
+.bd.wait{background:#FFFBEB;border-color:#D97706;color:#B45309}
+.bd.no{background:#FEF2F2;border-color:#DC2626;color:#B91C1C}
 .mut{color:var(--m)}
-input,select,textarea{font:inherit;font-size:16px;width:100%;padding:.65rem .85rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;color:var(--t);min-height:46px}
-label{font-weight:800;display:block;margin:.6rem 0 .25rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:.8rem}
-.chat-wrap{display:grid;grid-template-columns:260px 1fr;gap:.8rem}
-.chat-list{border-right:1px solid var(--bd);padding-right:.6rem;max-height:460px;overflow:auto}
-.chat-item{padding:.65rem;border-radius:12px;cursor:pointer;border:1px solid transparent;margin-bottom:.35rem}
-.chat-item.on{background:var(--sb);border-color:var(--sbd)}
-.chat-msgs{max-height:360px;min-height:240px;overflow:auto;display:flex;flex-direction:column;gap:.45rem;padding:.5rem;background:#f8fafc;border-radius:12px;border:1px solid var(--bd)}
-.m-me{align-self:flex-end;background:var(--p);color:#fff;padding:.55rem .85rem;border-radius:16px 16px 4px 16px;max-width:78%}
-.m-th{align-self:flex-start;background:#e2e8f0;color:var(--t);padding:.55rem .85rem;border-radius:16px 16px 16px 4px;max-width:78%}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:1.5rem;background:var(--t);color:#fff;padding:.75rem 1.2rem;border-radius:1rem;z-index:20;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.2)}
-@media (max-width:680px){.chat-wrap{grid-template-columns:1fr}.chat-list{border-right:0;border-bottom:1px solid var(--bd);padding-right:0;padding-bottom:.6rem;max-height:180px}}
+input,select{font:inherit;font-size:16px;padding:.65rem .85rem;border:1px solid var(--sbd);border-radius:12px;background:#fff;min-height:46px}
+.pin-inp{width:130px;text-align:center;font-weight:800;letter-spacing:.2em;font-size:1.15rem}
+.msgs{max-height:240px;overflow:auto;border:1px solid var(--bd);border-radius:12px;padding:.5rem;margin:.5rem 0;background:#fafafa}
+.m{margin:.3rem 0;padding:.45rem .8rem;border-radius:12px;background:var(--sb);max-width:82%}
+.m.me{background:var(--p);color:#fff;margin-left:auto}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:2rem;background:var(--t);color:#fff;padding:.75rem 1.2rem;border-radius:1rem;font-weight:800;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.2)}
 </style>
 </head>
 <body>
-<header>
-  <div class="hw">
-    <div class="lg">
-      <img src="/Hurbil/logo.png" alt="Hurbil">
-      <div>
-        <b>Hurbil · Administración</b>
-        <small>Gestión de solicitudes, equipo y chat</small>
-      </div>
-    </div>
-    <div id="hdr-actions"></div>
-  </div>
-</header>
+<header id="hd"></header>
 <main id="app"></main>
 <div id="toast" hidden></div>
 
 <script>
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
-const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "";
-
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
-const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null;
+const sb = window.supabase.createClient(SB_URL, SB_KEY);
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
-const WORKERS = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
-const ADMIN_PASSES = ['hurbil2026', 'urbil2026'];
+const ADMIN_PASS = 'hurbil2026';
 
-const CATS = [
-  ['💬', 'Compañía', ['Charlar', 'Jugar a las cartas', 'Leer juntos', 'Ver una película']],
-  ['🏠', 'Tareas del hogar', ['Limpieza ligera', 'Doblar o recoger ropa', 'Preparar comida sencilla', 'Regar las plantas']],
-  ['🛒', 'Compras y recados', ['Compra en supermercado', 'Ir a la farmacia', 'Recoger paquetes o correos', 'Gestiones en el barrio']],
-  ['🚶', 'Paseo y acompañamiento', ['Paseo por el barrio o parque', 'Acompañamiento a cita médica', 'Tomar un café fuera', 'Ir al centro de salud u hospital']],
-  ['📱', 'Ayuda con el móvil y trámites', ['Configurar móvil o WhatsApp', 'Pedir cita médica / Osakidetza', 'Trámites o papeles sencillos', 'Videollamada con familiares']],
-  ['✨', 'Otro servicio', []]
+const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
+const CATS = ['💬 Compañía', '🏠 Tareas del hogar', '🛒 Compras y recados', '🚶 Paseo y acompañamiento', '📱 Móvil y trámites', '✨ Otro servicio'];
+const SUBS = [
+  ['Charlar', 'Jugar a las cartas', 'Leer juntos', 'Ver una película'],
+  ['Limpieza ligera', 'Doblar o recoger ropa', 'Preparar comida sencilla', 'Regar las plantas'],
+  ['Compra en supermercado', 'Ir a la farmacia', 'Recoger paquetes o correos', 'Gestiones en el barrio'],
+  ['Paseo por el barrio o parque', 'Acompañamiento a cita médica', 'Tomar un café fuera', 'Ir al centro de salud u hospital'],
+  ['Configurar móvil o WhatsApp', 'Pedir cita médica / Osakidetza', 'Trámites o papeles sencillos', 'Videollamada con familiares'],
+  []
 ];
 
-const ST_LBL = {
-  pending: '⏳ Pendiente de aceptar',
-  accepted: '✅ Aceptada',
-  assigned: '👤 Acompañante asignado',
-  ongoing: '🟢 En curso',
-  done: '🏁 Completada',
-  rejected: '✕ Rechazada'
-};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
+const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
-let adminOn = sessionStorage.getItem('hurbil_admin_ok') === '1';
+let unlocked = sessionStorage.getItem('hurbil_admin_ok') === '1';
 let tab = 'reqs';
-let filterSt = 'all';
 let reqs = [];
 let plans = [];
 let users = [];
 let dms = [];
-let selChatUid = null;
+let selUserChat = null;
+let pinInputs = {};
+let workerSel = {};
 let chatDraft = '';
 
-function toast(m) {
+function toast(msg) {
   const el = $('#toast');
-  if (!el) return;
-  el.textContent = m;
+  el.textContent = msg;
   el.hidden = false;
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => el.hidden = true, 3500);
+  toast.t = setTimeout(() => el.hidden = true, 4000);
 }
 
-function svcName(r) {
-  const c = CATS[r.c] || CATS[0];
-  const o = (r.o === 'o' || !c[2].length) ? r.t : c[2][r.o];
-  return `${c[0]} ${c[1]}${o ? ': ' + o : ''}`;
-}
+const svcName = r => {
+  const cat = CATS[r.c] || CATS[0];
+  const sub = (r.o === 'o' || !(SUBS[r.c] || []).length) ? r.t : (SUBS[r.c] || [])[r.o];
+  return cat + (sub ? ': ' + sub : '');
+};
 
-function loginAdmin() {
-  const raw = ($('#adm-pw')?.value || '').trim().toLowerCase().replace(/\s+/g, '');
-  if (ADMIN_PASSES.includes(raw)) {
-    adminOn = true;
-    sessionStorage.setItem('hurbil_admin_ok', '1');
-    loadAll();
-  } else {
-    toast('Contraseña de administración incorrecta');
-  }
-}
+const planTitle = p => typeof p.t === 'string' ? p.t : (p.t?.es || p.t?.eu || 'Plan compartido');
+const planWhen = p => (p.when?.es || p.when?.eu || (typeof p.when === 'string' ? p.when : '') || (Array.isArray(p.ses) && p.ses.length ? p.ses.map(x => `${fd(x.d)} · ${x.t}`).join(', ') : (p.prop?.d ? `${fd(p.prop.d)} · ${p.prop.t}` : p.w || '')));
+const planWorker = p => p.wWorker || p.w || p.prop?.w || '';
 
-function logoutAdmin() {
-  adminOn = false;
-  sessionStorage.removeItem('hurbil_admin_ok');
-  render();
+function genPins() {
+  const used = new Set();
+  reqs.forEach(r => { if (r.pin) used.add(String(r.pin)); if (r.pinOut) used.add(String(r.pinOut)); });
+  plans.forEach(p => { if (p.pin) used.add(String(p.pin)); if (p.pinOut) used.add(String(p.pinOut)); });
+  let pIn, pOut;
+  do { pIn = String(1000 + Math.floor(Math.random() * 9000)); } while (used.has(pIn));
+  used.add(pIn);
+  do { pOut = String(1000 + Math.floor(Math.random() * 9000)); } while (used.has(pOut));
+  return { pin: pIn, pinOut: pOut };
 }
 
 async function loadAll() {
-  if (!sb || !adminOn) { render(); return; }
-  try {
-    const [rRes, pRes, uRes, mRes] = await Promise.all([
-      sb.from('requests').select('*').order('id', { ascending: false }),
-      sb.from('plans').select('*'),
-      sb.from('profiles').select('*'),
-      sb.from('direct_messages').select('*').or(`sender_id.eq.${TEAM_ID},receiver_id.eq.${TEAM_ID}`).order('id', { ascending: true })
-    ]);
-    if (Array.isArray(rRes.data)) {
-      reqs = rRes.data.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id || r.data?.user_id || null }));
-    }
-    if (Array.isArray(pRes.data)) {
-      plans = pRes.data
-        .filter(p => !String(p.id).startsWith('story_'))
-        .map(p => ({ ...(p.data || {}), id: p.id }));
-    }
-    if (Array.isArray(uRes.data)) users = uRes.data;
-    if (Array.isArray(mRes.data)) dms = mRes.data;
-  } catch (e) {
-    console.error(e);
+  const [{ data: rData }, { data: pData }, { data: uData }, { data: mData }] = await Promise.all([
+    sb.from('requests').select('*').order('id', { ascending: false }),
+    sb.from('plans').select('*'),
+    sb.from('profiles').select('*'),
+    sb.from('direct_messages').select('*').or(`sender_id.eq.${TEAM_ID},receiver_id.eq.${TEAM_ID}`).order('id', { ascending: true })
+  ]);
+  if (Array.isArray(rData)) {
+    reqs = rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id || r.data?.user_id }));
   }
+  if (Array.isArray(pData)) {
+    plans = pData
+      .filter(p => !String(p.id).startsWith('story_'))
+      .map(p => ({ ...(p.data || {}), id: p.id }));
+  }
+  if (Array.isArray(uData)) users = uData;
+  if (Array.isArray(mData)) dms = mData;
   render();
 }
 
-async function setReqStatus(id, st) {
+function render() {
+  $('#hd').innerHTML = `<div class="hw">
+    <div class="row"><img src="/Hurbil/logo.png" style="width:40px;height:40px;border-radius:10px"><div><b>Hurbil · Administración y Fichaje</b><br><small class="mut">Panel de control Bilbao</small></div></div>
+    ${unlocked ? `<div class="row"><button class="btn g" onclick="loadAll()">🔄 Actualizar</button><button class="btn g" onclick="sessionStorage.removeItem('hurbil_admin_ok');unlocked=false;render()">Salir</button></div>` : ''}
+  </div>`;
+
+  if (!unlocked) {
+    $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:2rem auto">
+      <h2>🔐 Acceso Equipo Hurbil</h2>
+      <p class="mut">Introduce la clave de administración para gestionar solicitudes, planes confirmados y fichajes por PIN.</p>
+      <input id="apw" type="password" placeholder="Contraseña (hurbil2026)" onkeydown="if(event.key==='Enter')tryUnlock()">
+      <button class="btn s" style="width:100%;margin-top:.8rem" onclick="tryUnlock()">Entrar al panel</button>
+    </div>`;
+    return;
+  }
+
+  // Planes conjuntos: separar los que están esperando grupo (draft / open_wait) de los ya cerrados y enviados a Hurbil
+  const readyPlans = plans.filter(p => {
+    const st = p.prop?.st || 'draft';
+    const joined = Math.max(0, (p.m ? p.m.length - 1 : 0));
+    return ['sent', 'accepted', 'assigned', 'ongoing', 'done', 'rejected'].includes(st) && joined >= 1;
+  });
+  const waitingPlans = plans.filter(p => {
+    const st = p.prop?.st || 'draft';
+    const joined = Math.max(0, (p.m ? p.m.length - 1 : 0));
+    return (st === 'draft' || st === 'open_wait') || (st === 'sent' && joined === 0);
+  });
+
+  const pendReqsCount = reqs.filter(r => r.st === 'pending').length;
+  const pendPlansCount = readyPlans.filter(p => (p.prop?.st || '') === 'sent').length;
+
+  let body = `<div class="tabs">
+    <button class="btn ${tab === 'reqs' ? '' : 'g'}" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length}) ${pendReqsCount ? `· ⏳ ${pendReqsCount}` : ''}</button>
+    <button class="btn ${tab === 'plans' ? '' : 'g'}" onclick="tab='plans';render()">🤝 Planes conjuntos (${readyPlans.length}) ${pendPlansCount ? `· ⏳ ${pendPlansCount}` : ''}</button>
+    <button class="btn ${tab === 'chat' ? '' : 'g'}" onclick="tab='chat';render()">💬 Mensajes familias (${dms.length})</button>
+  </div>`;
+
+  if (tab === 'reqs') {
+    body += reqs.length ? reqs.map(r => {
+      const st = r.st || 'pending';
+      const tone = ['accepted', 'assigned', 'ongoing', 'done'].includes(st) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
+      const stTxt = {
+        pending: '⏳ Pendiente de aceptar',
+        accepted: '✓ Aceptada',
+        assigned: '✓ Acompañante asignado',
+        ongoing: '🟢 En curso (fichada entrada)',
+        done: '🏁 Finalizada (fichada salida)',
+        rejected: '✕ Rechazada'
+      }[st] || st;
+      const curW = workerSel[r.id] || r.w || W[0];
+      const sesTxt = (r.ses || []).map(s => `${fd(s.d)} ${s.t} (${s.h}h)`).join(', ');
+      const compNames = Array.isArray(r.companions) && r.companions.length ? r.companions.map(c => c.name).join(', ') : (r.companionName || '');
+
+      let actions = '';
+      if (st === 'pending') {
+        actions = `<div class="row" style="margin-top:.6rem">
+          <button class="btn s" onclick="setReqSt('${r.id}','accepted')">✓ Aceptar solicitud</button>
+          <button class="btn r" onclick="setReqSt('${r.id}','rejected')">✕ Rechazar</button>
+        </div>`;
+      } else if (st === 'accepted' || st === 'assigned') {
+        actions = `<div class="row" style="margin-top:.6rem">
+          <select onchange="workerSel['${r.id}']=this.value">${W.map(wName => `<option value="${esc(wName)}" ${curW === wName ? 'selected' : ''}>${esc(wName)}</option>`).join('')}</select>
+          <button class="btn" onclick="assignReqWorker('${r.id}')">👤 Asignar acompañante</button>
+        </div>
+        <div class="row" style="margin-top:.6rem;background:var(--sb);padding:.6rem;border-radius:12px">
+          <span>🔑 <b>Fichar entrada (PIN: ${esc(r.pin || '----')})</b>:</span>
+          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['in_' + r.id] || '')}" oninput="pinInputs['in_${r.id}']=this.value">
+          <button class="btn s" onclick="checkInReq('${r.id}')">▶ Iniciar servicio</button>
+        </div>`;
+      } else if (st === 'ongoing') {
+        actions = `<div class="row" style="margin-top:.6rem;background:#ECFDF5;padding:.6rem;border-radius:12px;border:1px solid #16A34A">
+          <span>🏁 <b>Fichar salida (PIN: ${esc(r.pinOut || '----')})</b>:</span>
+          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['out_' + r.id] || '')}" oninput="pinInputs['out_${r.id}']=this.value">
+          <button class="btn s" onclick="checkOutReq('${r.id}')">⏹ Finalizar servicio</button>
+        </div>`;
+      }
+
+      return `<article class="card">
+        <div class="row"><h3 class="grow">${esc(svcName(r))}</h3><span class="bd ${tone}">${stTxt}</span></div>
+        <p>👤 <b>${esc(r.cli || 'Cliente')}</b> · 📞 ${esc(r.phone || '')} · 📍 ${esc(r.addr || '')}</p>
+        <p>📅 ${esc(sesTxt || 'Bono sin citas aún')} · <b>${fmt(r.tot)}</b> (${esc(r.pay || '')})</p>
+        ${compNames ? `<p>🤝 <b>Compartida con:</b> ${esc(compNames)}</p>` : ''}
+        ${r.rDo ? `<p class="mut">📝 ${esc(r.rDo)}</p>` : ''}
+        ${r.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(r.pin)}</b> · PIN Salida: <b>${esc(r.pinOut || '-')}</b> ${r.startedAt ? `· Inicio: ${esc(r.startedAt)}` : ''} ${r.endedAt ? `· Fin: ${esc(r.endedAt)}` : ''}</p>` : ''}
+        ${actions}
+      </article>`;
+    }).join('') : '<div class="card"><p class="mut">No hay solicitudes registradas.</p></div>';
+  }
+
+  if (tab === 'plans') {
+    body += `<div class="card" style="background:var(--sb)"><p style="margin:0"><b>ℹ️ Regla de planes compartidos:</b> Aquí solo se pueden gestionar los planes cuyo grupo ya está cerrado (<b>sent</b>) con al menos 2 personas confirmadas. Los planes que siguen esperando seguidores en Comunidad aparecen abajo como informativos y bloqueados hasta que cierren grupo.</p></div>`;
+
+    body += readyPlans.length ? readyPlans.map(p => {
+      const st = p.prop?.st || 'sent';
+      const tone = ['accepted', 'assigned', 'ongoing', 'done'].includes(st) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
+      const stTxt = {
+        sent: '⏳ Grupo cerrado · pendiente de aceptar por Hurbil',
+        accepted: '✓ Aceptado por Hurbil',
+        assigned: '✓ Acompañante asignado',
+        ongoing: '🟢 En curso',
+        done: '🏁 Finalizado',
+        rejected: '✕ Rechazado'
+      }[st] || st;
+      const curW = workerSel['p_' + p.id] || planWorker(p) || W[0];
+
+      let actions = '';
+      if (st === 'sent') {
+        actions = `<div class="row" style="margin-top:.6rem">
+          <button class="btn s" onclick="setPlanSt('${p.id}','accepted')">✓ Aceptar plan conjunto</button>
+          <button class="btn r" onclick="setPlanSt('${p.id}','rejected')">✕ Rechazar</button>
+        </div>`;
+      } else if (st === 'accepted' || st === 'assigned') {
+        actions = `<div class="row" style="margin-top:.6rem">
+          <select onchange="workerSel['p_${p.id}']=this.value">${W.map(wName => `<option value="${esc(wName)}" ${curW === wName ? 'selected' : ''}>${esc(wName)}</option>`).join('')}</select>
+          <button class="btn" onclick="assignPlanWorker('${p.id}')">👤 Asignar acompañante</button>
+        </div>
+        <div class="row" style="margin-top:.6rem;background:var(--sb);padding:.6rem;border-radius:12px">
+          <span>🔑 <b>Fichar entrada (PIN: ${esc(p.pin || '----')})</b>:</span>
+          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['pin_' + p.id] || '')}" oninput="pinInputs['pin_${p.id}']=this.value">
+          <button class="btn s" onclick="checkInPlan('${p.id}')">▶ Iniciar plan</button>
+        </div>`;
+      } else if (st === 'ongoing') {
+        actions = `<div class="row" style="margin-top:.6rem;background:#ECFDF5;padding:.6rem;border-radius:12px;border:1px solid #16A34A">
+          <span>🏁 <b>Fichar salida (PIN: ${esc(p.pinOut || '----')})</b>:</span>
+          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['pout_' + p.id] || '')}" oninput="pinInputs['pout_${p.id}']=this.value">
+          <button class="btn s" onclick="checkOutPlan('${p.id}')">⏹ Finalizar plan</button>
+        </div>`;
+      }
+
+      return `<article class="card">
+        <div class="row"><h3 class="grow">🤝 ${esc(planTitle(p))}</h3><span class="bd ${tone}">${stTxt}</span></div>
+        <p>👥 <b>Grupo (${(p.m || []).length} personas):</b> ${esc((p.m || []).join(' + '))}</p>
+        <p>📅 ${esc(planWhen(p))} · ${p.h || 1} h · 📍 ${esc(p.addr || 'Bilbao')} · 📞 ${esc(p.phone || '')}</p>
+        ${p.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(p.pin)}</b> · PIN Salida: <b>${esc(p.pinOut || '-')}</b></p>` : ''}
+        ${actions}
+      </article>`;
+    }).join('') : '<div class="card"><p class="mut">No hay planes con grupo cerrado listos para gestionar.</p></div>';
+
+    if (waitingPlans.length) {
+      body += `<details class="card"><summary><b>⏳ Planes aún esperando seguidores en Comunidad (${waitingPlans.length}) — bloqueados hasta que cierren grupo</b></summary>${waitingPlans.map(p => `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${esc(planTitle(p))}</b> · ${(p.m || []).join(' + ')} · <span class="mut">${esc(planWhen(p))}</span></div>`).join('')}</details>`;
+    }
+  }
+
+  if (tab === 'chat') {
+    const userIds = [...new Set(dms.map(m => String(m.sender_id) === TEAM_ID ? String(m.receiver_id) : String(m.sender_id)))];
+    if (!selUserChat && userIds.length) selUserChat = userIds[0];
+    const conv = selUserChat ? dms.filter(m => String(m.sender_id) === selUserChat || String(m.receiver_id) === selUserChat) : [];
+    body += `<div class="card">
+      <div class="row" style="margin-bottom:.6rem">${userIds.map(uid => {
+        const u = users.find(x => String(x.id) === uid);
+        return `<button class="btn ${selUserChat === uid ? '' : 'g'}" onclick="selUserChat='${uid}';render()">👤 ${esc(u?.name || uid.slice(0, 8))}</button>`;
+      }).join('') || '<span class="mut">No hay conversaciones todavía.</span>'}</div>
+      ${selUserChat ? `<div class="msgs">${conv.map(m => `<div class="m ${String(m.sender_id) === TEAM_ID ? 'me' : ''}">${esc(m.text)}</div>`).join('')}</div>
+      <div class="row"><input class="grow" placeholder="Responder a la familia..." value="${esc(chatDraft)}" oninput="chatDraft=this.value" onkeydown="if(event.key==='Enter')sendTeamMsg()"><button class="btn s" onclick="sendTeamMsg()">Enviar</button></div>` : ''}
+    </div>`;
+  }
+
+  $('#app').innerHTML = body;
+}
+
+function tryUnlock() {
+  const val = ($('#apw')?.value || '').trim();
+  if (val === ADMIN_PASS) {
+    unlocked = true;
+    sessionStorage.setItem('hurbil_admin_ok', '1');
+    loadAll();
+  } else {
+    toast('Contraseña incorrecta');
+  }
+}
+
+async function setReqSt(id, st) {
   const r = reqs.find(x => String(x.id) === String(id));
   if (!r) return;
+  if (st === 'accepted' && (!r.pin || !r.pinOut)) {
+    const pins = genPins();
+    r.pin = pins.pin;
+    r.pinOut = pins.pinOut;
+  }
   r.st = st;
-  if (st === 'done' && !r.doneAt) r.doneAt = Date.now();
   await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast('Estado actualizado: ' + (ST_LBL[st] || st));
+  toast(st === 'accepted' ? 'Solicitud aceptada' : 'Solicitud rechazada');
   loadAll();
 }
 
-async function assignWorker(id) {
+async function assignReqWorker(id) {
   const r = reqs.find(x => String(x.id) === String(id));
-  const sel = document.getElementById('wk_' + id);
-  if (!r || !sel || !sel.value) { toast('Selecciona un acompañante'); return; }
-  r.w = sel.value;
-  if (r.st === 'pending' || r.st === 'accepted') r.st = 'assigned';
+  if (!r) return;
+  r.w = workerSel[r.id] || r.w || W[0];
+  r.st = 'assigned';
   await sb.from('requests').update({ data: r }).eq('id', r.id);
   toast('Acompañante asignado: ' + r.w);
   loadAll();
 }
 
-async function deleteReq(id) {
-  if (!confirm('¿Eliminar esta solicitud definitivamente?')) return;
-  await sb.from('requests').delete().eq('id', id);
-  toast('Solicitud eliminada');
+async function checkInReq(id) {
+  const r = reqs.find(x => String(x.id) === String(id));
+  if (!r) return;
+  const typed = String(pinInputs['in_' + r.id] || '').trim();
+  if (typed !== String(r.pin)) { toast('PIN de entrada incorrecto'); return; }
+  r.st = 'ongoing';
+  r.startedAt = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  await sb.from('requests').update({ data: r }).eq('id', r.id);
+  toast('Entrada fichada correctamente');
   loadAll();
 }
 
-async function setPlanStatus(id, st) {
+async function checkOutReq(id) {
+  const r = reqs.find(x => String(x.id) === String(id));
+  if (!r) return;
+  const typed = String(pinInputs['out_' + r.id] || '').trim();
+  if (typed !== String(r.pinOut)) { toast('PIN de salida incorrecto'); return; }
+  r.st = 'done';
+  r.endedAt = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  r.doneAt = Date.now();
+  await sb.from('requests').update({ data: r }).eq('id', r.id);
+  toast('Salida fichada · Servicio finalizado');
+  loadAll();
+}
+
+async function setPlanSt(id, st) {
   const p = plans.find(x => String(x.id) === String(id));
   if (!p) return;
-  p.prop = { ...(p.prop || {}), st };
-  if (st === 'accepted' && !p.pin) {
-    p.pin = String(1000 + Math.floor(Math.random() * 9000));
-    p.pinOut = String(1000 + Math.floor(Math.random() * 9000));
+  const joined = Math.max(0, (p.m ? p.m.length - 1 : 0));
+  if (st === 'accepted' && joined < 1) {
+    toast('No se puede aceptar un plan cuyo grupo aún no se ha cerrado.');
+    return;
   }
+  if (st === 'accepted' && (!p.pin || !p.pinOut)) {
+    const pins = genPins();
+    p.pin = pins.pin;
+    p.pinOut = pins.pinOut;
+  }
+  p.prop = { ...(p.prop || {}), st };
   await sb.from('plans').upsert({ id: String(p.id), data: p });
-  toast('Plan actualizado');
+  toast(st === 'accepted' ? 'Plan conjunto aceptado' : 'Plan rechazado');
   loadAll();
 }
 
 async function assignPlanWorker(id) {
   const p = plans.find(x => String(x.id) === String(id));
-  const sel = document.getElementById('pwk_' + id);
-  if (!p || !sel || !sel.value) { toast('Selecciona un acompañante'); return; }
-  p.wWorker = sel.value;
-  if (p.prop && p.prop.st === 'sent') {
-    p.prop.st = 'accepted';
-    if (!p.pin) {
-      p.pin = String(1000 + Math.floor(Math.random() * 9000));
-      p.pinOut = String(1000 + Math.floor(Math.random() * 9000));
-    }
-  }
+  if (!p) return;
+  const wName = workerSel['p_' + p.id] || planWorker(p) || W[0];
+  p.wWorker = wName;
+  p.prop = { ...(p.prop || {}), st: 'assigned', w: wName };
   await sb.from('plans').upsert({ id: String(p.id), data: p });
-  toast('Acompañante asignado al plan: ' + p.wWorker);
+  toast('Acompañante asignado al plan: ' + wName);
+  loadAll();
+}
+
+async function checkInPlan(id) {
+  const p = plans.find(x => String(x.id) === String(id));
+  if (!p) return;
+  const typed = String(pinInputs['pin_' + p.id] || '').trim();
+  if (typed !== String(p.pin)) { toast('PIN de entrada incorrecto'); return; }
+  p.prop = { ...(p.prop || {}), st: 'ongoing' };
+  p.startedAt = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  await sb.from('plans').upsert({ id: String(p.id), data: p });
+  toast('Entrada del plan fichada');
+  loadAll();
+}
+
+async function checkOutPlan(id) {
+  const p = plans.find(x => String(x.id) === String(id));
+  if (!p) return;
+  const typed = String(pinInputs['pout_' + p.id] || '').trim();
+  if (typed !== String(p.pinOut)) { toast('PIN de salida incorrecto'); return; }
+  p.prop = { ...(p.prop || {}), st: 'done' };
+  p.endedAt = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  await sb.from('plans').upsert({ id: String(p.id), data: p });
+  toast('Salida del plan fichada · Plan finalizado');
   loadAll();
 }
 
 async function sendTeamMsg() {
   const txt = chatDraft.trim();
-  if (!txt || !selChatUid || !sb) return;
+  if (!txt || !selUserChat) return;
   chatDraft = '';
-  await sb.from('direct_messages').insert({
-    sender_id: TEAM_ID,
-    receiver_id: selChatUid,
-    text: txt
-  });
+  await sb.from('direct_messages').insert({ sender_id: TEAM_ID, receiver_id: selUserChat, text: txt });
   loadAll();
 }
 
-function render() {
-  const hdr = $('#hdr-actions');
-  const app = $('#app');
-  if (!adminOn) {
-    hdr.innerHTML = `<a class="btn g" href="/Hurbil/">← Volver a Hurbil</a>`;
-    app.innerHTML = `<div class="card" style="max-width:440px;margin:2rem auto">
-      <h2>🔒 Acceso Administración</h2>
-      <p class="mut">Introduce la contraseña del equipo Hurbil para gestionar solicitudes y mensajes.</p>
-      <label for="adm-pw">Contraseña</label>
-      <input id="adm-pw" type="password" placeholder="••••••••" onkeydown="if(event.key==='Enter')loginAdmin()">
-      <button class="btn s" style="width:100%;margin-top:1rem" onclick="loginAdmin()">Entrar al panel</button>
-    </div>`;
-    return;
-  }
-
-  hdr.innerHTML = `<div class="row">
-    <button class="btn g" onclick="loadAll()">🔄 Actualizar</button>
-    <a class="btn g" href="/Hurbil/">App</a>
-    <button class="btn g" onclick="logoutAdmin()">Salir</button>
-  </div>`;
-
-  const pendReqs = reqs.filter(r => r.st === 'pending').length;
-  const sentPlans = plans.filter(p => p.prop && p.prop.st === 'sent').length;
-
-  let body = `<div class="tabs">
-    <button class="btn ${tab === 'reqs' ? '' : 'g'}" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length}${pendReqs ? ' · ' + pendReqs + ' nuevas' : ''})</button>
-    <button class="btn ${tab === 'plans' ? '' : 'g'}" onclick="tab='plans';render()">🤝 Planes conjuntos (${plans.length}${sentPlans ? ' · ' + sentPlans + ' por aprobar' : ''})</button>
-    <button class="btn ${tab === 'chat' ? '' : 'g'}" onclick="tab='chat';render()">💬 Chat Equipo (${dms.length})</button>
-  </div>`;
-
-  if (tab === 'reqs') {
-    const filters = [
-      ['all', 'Todas'],
-      ['pending', 'Pendientes'],
-      ['accepted', 'Aceptadas'],
-      ['assigned', 'Asignadas'],
-      ['ongoing', 'En curso'],
-      ['done', 'Completadas']
-    ];
-    body += `<div class="row" style="margin:.4rem 0 .8rem">${filters.map(f => `<button class="btn ${filterSt === f[0] ? '' : 'g'}" style="min-height:38px;padding:.35rem .8rem;font-size:.85rem" onclick="filterSt='${f[0]}';render()">${f[1]}</button>`).join('')}</div>`;
-    const list = filterSt === 'all' ? reqs : reqs.filter(r => r.st === filterSt);
-    if (!list.length) {
-      body += `<div class="card"><p class="mut">No hay solicitudes en esta categoría.</p></div>`;
-    } else {
-      body += `<div class="grid">${list.map(r => {
-        const sesTxt = (r.ses || []).map(s => `${fd(s.d)} ${s.t} (${s.h}h)`).join(', ');
-        const compTxt = Array.isArray(r.companions) && r.companions.length
-          ? r.companions.map(c => c.name).join(' + ')
-          : (r.companionName || '');
-        return `<article class="card">
-          <div class="row" style="justify-content:space-between">
-            <b>${esc(svcName(r))}</b>
-            <span class="bd">${ST_LBL[r.st] || esc(r.st)}</span>
-          </div>
-          <p style="margin:.4rem 0">👤 <b>${esc(r.cli || 'Cliente')}</b> · 📞 ${esc(r.phone || '-')}</p>
-          <p style="margin:.3rem 0">📍 ${esc(r.addr || '-')}</p>
-          <p style="margin:.3rem 0">📅 ${esc(sesTxt || '-')} · <b>${fmt(r.tot)}</b></p>
-          ${compTxt ? `<p style="margin:.3rem 0"><span class="bd">🤝 Compartida con: ${esc(compTxt)}</span></p>` : ''}
-          ${r.rDo ? `<p class="mut" style="margin:.25rem 0">Actividad: ${esc(r.rDo)}</p>` : ''}
-          ${r.notes ? `<p class="mut" style="margin:.25rem 0">Notas: ${esc(r.notes)}</p>` : ''}
-          <p style="margin:.35rem 0;font-size:.9rem">🔑 PIN Entrada: <b>${esc(r.pin || '-')}</b> · PIN Salida: <b>${esc(r.pinOut || '-')}</b></p>
-          <div class="row" style="margin-top:.6rem">
-            <select id="wk_${r.id}" style="flex:1;min-height:42px">
-              <option value="">-- Acompañante --</option>
-              ${WORKERS.map(wk => `<option value="${esc(wk)}" ${r.w === wk ? 'selected' : ''}>${esc(wk)}</option>`).join('')}
-            </select>
-            <button class="btn" onclick="assignWorker('${r.id}')">Asignar</button>
-          </div>
-          <div class="row" style="margin-top:.6rem">
-            ${r.st === 'pending' ? `<button class="btn s" style="flex:1" onclick="setReqStatus('${r.id}','accepted')">✓ Aceptar</button>` : ''}
-            ${r.st === 'pending' ? `<button class="btn r" style="flex:1" onclick="setReqStatus('${r.id}','rejected')">✕ Rechazar</button>` : ''}
-            ${(r.st === 'accepted' || r.st === 'assigned' || r.st === 'ongoing') ? `<button class="btn s" style="flex:1" onclick="setReqStatus('${r.id}','done')">🏁 Finalizar</button>` : ''}
-            <button class="btn g" style="color:var(--r);border-color:var(--r)" onclick="deleteReq('${r.id}')">🗑️</button>
-          </div>
-        </article>`;
-      }).join('')}</div>`;
-    }
-  } else if (tab === 'plans') {
-    if (!plans.length) {
-      body += `<div class="card"><p class="mut">No hay planes conjuntos registrados.</p></div>`;
-    } else {
-      body += `<div class="grid">${plans.map(p => {
-        const st = p.prop?.st || 'draft';
-        return `<article class="card">
-          <div class="row" style="justify-content:space-between">
-            <b>🤝 ${esc(p.t?.es || 'Plan conjunto')}</b>
-            <span class="bd">${esc(st)}</span>
-          </div>
-          <p style="margin:.4rem 0">📅 ${esc(p.w || '-')} · ${p.h || 1} h · <b>16,00 €/h por persona</b></p>
-          <p style="margin:.3rem 0">👥 Participantes: <b>${(p.m || []).map(esc).join(' + ')}</b></p>
-          ${p.addr ? `<p style="margin:.3rem 0">📍 ${esc(p.addr)}</p>` : ''}
-          ${p.pin ? `<p style="margin:.3rem 0;font-size:.9rem">🔑 PIN Entrada: <b>${esc(p.pin)}</b> · PIN Salida: <b>${esc(p.pinOut || '-')}</b></p>` : ''}
-          <div class="row" style="margin-top:.6rem">
-            <select id="pwk_${p.id}" style="flex:1;min-height:42px">
-              <option value="">-- Acompañante --</option>
-              ${WORKERS.map(wk => `<option value="${esc(wk)}" ${p.wWorker === wk ? 'selected' : ''}>${esc(wk)}</option>`).join('')}
-            </select>
-            <button class="btn" onclick="assignPlanWorker('${p.id}')">Asignar</button>
-          </div>
-          <div class="row" style="margin-top:.6rem">
-            ${st !== 'accepted' && st !== 'cancelled' ? `<button class="btn s" style="flex:1" onclick="setPlanStatus('${p.id}','accepted')">✓ Aprobar plan</button>` : ''}
-            ${st !== 'rejected' && st !== 'cancelled' ? `<button class="btn r" style="flex:1" onclick="setPlanStatus('${p.id}','rejected')">✕ Rechazar</button>` : ''}
-          </div>
-        </article>`;
-      }).join('')}</div>`;
-    }
-  } else if (tab === 'chat') {
-    const uids = [...new Set(dms.map(m => String(m.sender_id) === TEAM_ID ? String(m.receiver_id) : String(m.sender_id)))];
-    if (!selChatUid && uids.length) selChatUid = uids[0];
-    const conv = selChatUid
-      ? dms.filter(m => (String(m.sender_id) === TEAM_ID && String(m.receiver_id) === selChatUid) || (String(m.sender_id) === selChatUid && String(m.receiver_id) === TEAM_ID))
-      : [];
-    const peer = users.find(u => String(u.id) === String(selChatUid));
-
-    body += `<div class="card"><div class="chat-wrap">
-      <div class="chat-list">
-        <b>Conversaciones (${uids.length})</b>
-        <div style="margin-top:.5rem">
-          ${uids.length ? uids.map(uid => {
-            const u = users.find(x => String(x.id) === uid) || { name: 'Usuario ' + uid.slice(0, 6) };
-            const last = [...dms].reverse().find(m => String(m.sender_id) === uid || String(m.receiver_id) === uid);
-            return `<div class="chat-item ${selChatUid === uid ? 'on' : ''}" onclick="selChatUid='${uid}';render()">
-              <b>${esc(u.name || u.contact || 'Usuario')}</b>
-              <div class="mut" style="font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(last?.text || '')}</div>
-            </div>`;
-          }).join('') : '<p class="mut">Aún no hay mensajes.</p>'}
-        </div>
-      </div>
-      <div>
-        <b>${peer ? esc(peer.name || peer.contact) : 'Selecciona un chat'}</b>
-        <div class="chat-msgs" style="margin:.5rem 0">
-          ${conv.map(m => `<div class="${String(m.sender_id) === TEAM_ID ? 'm-me' : 'm-th'}">${esc(m.text)}</div>`).join('')}
-        </div>
-        ${selChatUid ? `<div class="row">
-          <input class="grow" placeholder="Responder como Equipo Hurbil..." value="${esc(chatDraft)}" oninput="chatDraft=this.value" onkeydown="if(event.key==='Enter')sendTeamMsg()">
-          <button class="btn s" onclick="sendTeamMsg()">Enviar</button>
-        </div>` : ''}
-      </div>
-    </div></div>`;
-  }
-
-  app.innerHTML = body;
-}
-
-if (adminOn) loadAll();
-else render();
-setInterval(() => { if (adminOn && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'SELECT') loadAll(); }, 6000);
+render();
+if (unlocked) { loadAll(); setInterval(loadAll, 5000); }
 </script>
 </body>
 </html>
