@@ -21,6 +21,7 @@ h1,h2,h3{margin:.2rem 0;font-weight:800}
 .grow{flex:1}
 .btn{background:var(--p);color:#fff;border:1px solid var(--p);border-radius:14px;padding:.65rem 1.1rem;font-weight:800;cursor:pointer;min-height:46px;font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:.35rem}
 .btn:hover{background:var(--ph)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
 .btn.s{background:var(--s);border-color:var(--s)}
 .btn.g{background:var(--sb);color:var(--t);border-color:var(--sbd)}
 .btn.r{background:var(--r);border-color:var(--r)}
@@ -44,11 +45,14 @@ input,select{font:inherit;font-size:16px;padding:.65rem .85rem;border:1px solid 
 <div id="toast" hidden></div>
 
 <script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
+}
+
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
-const ADMIN_PASS = 'hurbil2026';
 
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
 const CATS = ['💬 Compañía', '🏠 Tareas del hogar', '🛒 Compras y recados', '🚶 Paseo y acompañamiento', '📱 Móvil y trámites', '✨ Otro servicio'];
@@ -67,6 +71,7 @@ const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
 const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
 let unlocked = sessionStorage.getItem('hurbil_admin_ok') === '1';
+let checkingLogin = false;
 let tab = 'reqs';
 let reqs = [];
 let plans = [];
@@ -136,13 +141,12 @@ function render() {
     $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:2rem auto">
       <h2>🔐 Acceso Equipo Hurbil</h2>
       <p class="mut">Introduce la clave de administración para gestionar solicitudes, planes confirmados y fichajes por PIN.</p>
-      <input id="apw" type="password" placeholder="Contraseña" onkeydown="if(event.key==='Enter')tryUnlock()">
-      <button class="btn s" style="width:100%;margin-top:.8rem" onclick="tryUnlock()">Entrar al panel</button>
+      <input id="apw" type="password" style="width:100%" placeholder="Contraseña" onkeydown="if(event.key==='Enter')tryUnlock()">
+      <button id="btn-alogin" class="btn s" style="width:100%;margin-top:.8rem" onclick="tryUnlock()">Entrar al panel</button>
     </div>`;
     return;
   }
 
-  // Planes conjuntos: separar los que están esperando grupo (draft / open_wait) de los ya cerrados y enviados a Hurbil
   const readyPlans = plans.filter(p => {
     const st = p.prop?.st || 'draft';
     const joined = Math.max(0, (p.m ? p.m.length - 1 : 0));
@@ -286,14 +290,32 @@ function render() {
   $('#app').innerHTML = body;
 }
 
-function tryUnlock() {
+async function tryUnlock() {
+  if (checkingLogin) return;
   const val = ($('#apw')?.value || '').trim();
-  if (val === ADMIN_PASS) {
-    unlocked = true;
-    sessionStorage.setItem('hurbil_admin_ok', '1');
-    loadAll();
-  } else {
-    toast('Contraseña incorrecta');
+  if (!val) return;
+  const btn = $('#btn-alogin');
+  checkingLogin = true;
+  if (btn) { btn.disabled = true; btn.textContent = 'Comprobando...'; }
+  try {
+    const { data: valid, error } = await sb.rpc('verify_staff_pin', {
+      p_role: 'admin',
+      p_pin: val
+    });
+    if (error) throw error;
+    if (valid === true) {
+      unlocked = true;
+      sessionStorage.setItem('hurbil_admin_ok', '1');
+      loadAll();
+      setInterval(loadAll, 5000);
+    } else {
+      toast('Contraseña incorrecta');
+    }
+  } catch (e) {
+    toast('Error de conexión: ' + (e.message || e));
+  } finally {
+    checkingLogin = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Entrar al panel'; }
   }
 }
 
