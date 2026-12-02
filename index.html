@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Hurbil · Siempre cerca de ti</title>
-<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=19">
+<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=20">
 <link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <meta name="theme-color" content="#2D5373">
@@ -143,7 +143,7 @@ window.killSplash = function() {
 </head>
 <body>
 <div id="splash" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center">
-  <video id="splash-vid" src="/Hurbil/intro.mp4?v=19" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
+  <video id="splash-vid" src="/Hurbil/intro.mp4?v=20" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
   <button type="button" onclick="window.killSplash()" style="position:fixed;bottom:1.5rem;right:1.5rem;background:#2D5373;color:#fff;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:800;font-size:1.05rem;z-index:10000;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)">Saltar ></button>
 </div>
 <script>
@@ -213,7 +213,7 @@ const isPlanExpired = p => {
   return sesArr.some(s => !isSlotValid(s.d, s.t));
 };
 
-// Normaliza estado efectivo del plan: impide que un plan sin grupo cerrado figure como aceptado
+// Estado efectivo del plan: impide que un plan sin grupo cerrado aparezca como aceptado
 const effectivePlanSt = p => {
   if (!p || !p.prop) return 'draft';
   const raw = p.prop.st || 'draft';
@@ -406,6 +406,17 @@ async function insertRequestSafe(reqObj) {
   return res;
 }
 
+async function sendAutoDm(targetUid, textMsg) {
+  if (!sb || !sbUid || !targetUid || String(targetUid) === String(sbUid)) return;
+  try {
+    await sb.from('direct_messages').insert({
+      sender_id: sbUid,
+      receiver_id: String(targetUid),
+      text: textMsg
+    });
+  } catch (e) {}
+}
+
 async function syncCloud(fromTimer = false) {
   if (!sb || (fromTimer && isUserTyping()) || sendingReq) return;
   try {
@@ -571,7 +582,7 @@ let route = (location.hash || "").replace('#', "").toLowerCase() || 'home', md =
 
 const isLoggedIn = () => !!(sb && sbUid && db.u.on);
 
-// Helpers seguros para leer título, fecha y trabajador de planes sin devolver jamás "undefined"
+// Helpers seguros para título, fecha y trabajador sin mostrar jamás "undefined"
 const planTitleText = p => {
   if (!p) return "";
   if (typeof p.t === 'string') return p.t;
@@ -657,7 +668,7 @@ const bonoUsedHours = bonoReq => {
   return direct + fromChildReqs + fromChildPlans;
 };
 
-// Solo acredita el ahorro extra de 1,50 €/h cuando el plan conjunto con bono está confirmado (sent/accepted/assigned/ongoing/done)
+// Solo suma el 1,50 €/h extra cuando el plan conjunto con bono está confirmado (sent/accepted/assigned/ongoing/done)
 const bonoExtraSavings = bonoReq => {
   if (!bonoReq) return 0;
   const bid = String(bonoReq.id);
@@ -880,7 +891,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v19</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v20</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -1203,7 +1214,7 @@ function rcard(r) {
     <div class="bar" style="margin:.45rem 0"><i style="width:${Math.min(100, usedBono / r.hTot * 100)}%"></i></div>
     <p style="margin:.2rem 0"><b>${usedBono} h</b> ${_('usadas', 'erabilita')} · <b style="color:${expired ? 'var(--r)' : 'var(--s)'}">${expired ? _('Bono caducado', 'Bonoa iraungita') : `${left} h ${_('disponibles', 'eskuragarri')}`}</b> (${_('de', '/')} ${r.hTot} h)</p>
     <p class="mut" style="margin:.2rem 0;font-size:.9rem">⏳ ${expired ? `${_('Caducó el', 'Iraungi zen:')} ${fd(bonoMaxDateStr(r))}` : `${_('Válido hasta el', 'Baliozkoa data honetara arte:')} <b>${fd(bonoMaxDateStr(r))}</b> (${_('te quedan', 'geratzen zaizkizu')} <b>${dLeft} ${_('días', 'egun')}</b>)`}</p>
-    ${extraSaved > 0 ? `<p style="margin:.2rem 0;color:var(--p);font-weight:800;font-size:.92rem">✨ ${_('Ahorro extra acumulado en hucha:', 'Itsulapikoan metatutako aurrezpen gehigarria:')} ${fmt(extraSaved)}</p>` : ''}
+    ${extraSaved > 0 ? `<p style="margin:.2rem 0;color:var(--p);font-weight:800;font-size:.92rem">✨ ${_('Ahorro extra acumulado en hucha:', 'Itsulapikoan metatako aurrezpen gehigarria:')} ${fmt(extraSaved)}</p>` : ''}
     ${(!expired && left > 0) ? `<button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${r.id}">🎁 ${_('Gastar horas del bono en un servicio o plan', 'Gastatu bonoaren orduak zerbitzu edo plan batean')}</button>` : ''}
   </div>` : '';
 
@@ -1244,7 +1255,7 @@ const jcard = p => {
   const titleTxt = planTitleText(p);
   const whenTxt = planWhenText(p);
   const workerTxt = planWorkerName(p);
-  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(titleTxt)}</h3>${S(titleTxt + '. ' + q)}</div><div class="st-box ${tone}"><span>${esc(q)}</span>${workerTxt ? `<span>· 👤 ${esc(workerTxt)}</span>` : ""}</div><p>📅 ${esc(whenTxt)} · ${p.h} h · <b>${priceDisplay}</b></p><p>👥 ${p.m.map(esc).join(' + ')}${seatInfo}</p>${walletTag}${bonoBadge}${pinBlock}${closeGroupUi}<button class="btn g" style="margin-top:.5rem;width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir en Comunidad / Chat', 'Ireki Komunitatean / Txatean')}</button>${cancelUi}${delPlanUi}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(titleTxt)}</h3>${S(titleTxt + '. ' + q)}</div><div class="st-box ${tone}"><span>${esc(q)}</span>${workerTxt ? `<span>· 👤 ${esc(workerTxt)}</span>` : ""}</div><p>📅 ${esc(whenTxt)} · ${p.h} h · <b>${priceDisplay}</b></p><p>👥 ${p.m.map((name, idx) => idx === 0 ? `👑 ${esc(name)}` : esc(name)).join(' + ')}${seatInfo}</p>${walletTag}${bonoBadge}${pinBlock}${closeGroupUi}<button class="btn g" style="margin-top:.5rem;width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir en Comunidad / Chat', 'Ireki Komunitatean / Txatean')}</button>${cancelUi}${delPlanUi}</article>`;
 };
 
 function reqs() {
@@ -1409,7 +1420,7 @@ function chat() {
     ));
     const peer = usersList.find(u => String(u.id) == String(dmUser));
     const conv = dmList.filter(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == String(dmUser)) || (String(m.sender_id) == String(dmUser) && String(m.receiver_id) == String(sbUid)));
-    const bar = friends.length ? `<div class="row" style="overflow-x:auto;padding-bottom:.4rem;border-bottom:1px solid #efefef;margin-bottom:.5rem">${friends.map(u => `<button class="btn ${String(dmUser) == String(u.id) ? "" : 'g'}" style="padding:.35rem .7rem;min-height:42px;border-radius:999px" data-a="dm" data-v="${u.id}">${avImg(u, 28)}<span>${esc(u.name.split(' ')[0])}</span></button>`).join("")}</div>` : "";
+    const bar = friends.length > 1 ? `<div class="row" style="overflow-x:auto;padding-bottom:.4rem;border-bottom:1px solid #efefef;margin-bottom:.5rem">${friends.map(u => `<button class="btn ${String(dmUser) == String(u.id) ? "" : 'g'}" style="padding:.35rem .7rem;min-height:42px;border-radius:999px" data-a="dm" data-v="${u.id}">${avImg(u, 28)}<span>${esc(u.name.split(' ')[0])}</span></button>`).join("")}</div>` : "";
     let lastDay = "";
     const feedHtml = conv.length ? conv.map(m => {
       const dayLbl = m.created_at ? formatChatDayLabel(m.created_at) : "";
@@ -1913,7 +1924,6 @@ document.addEventListener('click', async e => {
       const invitedUsers = w.joinMode === 'friend'
         ? w.friendIds.map(fid => usersList.find(u => String(u.id) === String(fid))).filter(Boolean)
         : [];
-      // En invitación directa los invitados solo entran en p.m cuando aceptan, así se distingue quién ya aceptó
       const memberNames = [db.u.name || fn()];
       const newPlan = {
         id: planId,
@@ -1952,6 +1962,10 @@ document.addEventListener('click', async e => {
           if (error) throw error;
         }
         db.plans.unshift(newPlan);
+        // Avisar por chat directo a cada seguidor invitado
+        for (const invU of invitedUsers) {
+          await sendAutoDm(invU.id, `🤝 ${_('Te he invitado al plan:', 'Plan honetara gonbidatu zaitut:')} ${titleEs} (${whenTxt} · 16 €/h). ${_('Puedes aceptarlo en Comunidad → Planes juntos.', 'Komunitatea → Plan bateratuak atalean onar dezakezu.')}`);
+        }
         sendingReq = false;
         Object.assign(w, WO());
         go('reqs');
@@ -2059,6 +2073,7 @@ document.addEventListener('click', async e => {
       R.int = [];
       if (!R.fromBonoId) R.tot = Math.max(0, Number((totH * 16 - (+R.walletUsed || 0)).toFixed(2)));
       if (sb) await sb.from('requests').update({ data: R }).eq('id', R.id);
+      await sendAutoDm(u.id, `🤝 ${_('He aceptado que nos acompañemos en:', 'Onartu dut elkarrekin joatea:')} ${svc(R)} (16 €/h).`);
       toast(`${_('¡Genial! Compartirás el servicio con', 'Bikain! Zerbitzua partekatuko duzu:')} ${u.name}`);
     }
   }
@@ -2127,6 +2142,7 @@ document.addEventListener('click', async e => {
       }
       p.c = [...(p.c || []), { n: db.u.name, t: _('¡He aceptado la invitación al plan!', 'Planaren gonbidapena onartu dut!') }];
       if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
+      await sendAutoDm(p.ownerId, `🤝 ${_('He aceptado tu invitación al plan:', 'Zure planaren gonbidapena onartu dut:')} ${planTitleText(p)}`);
       busyPlanIds.delete(String(v));
       toast(p.prop.st === 'sent'
         ? _('¡Plan aceptado y enviado a Hurbil!', 'Plana onartuta eta Hurbilera bidalita!')
@@ -2137,7 +2153,6 @@ document.addEventListener('click', async e => {
     const p = db.plans.find(x => String(x.id) == String(v));
     if (p && p.prop) {
       busyPlanIds.add(String(v));
-      // Si había 2 invitados y 1 ya aceptó, el que rechaza sale y el plan sigue adelante con quien sí aceptó
       p.invitedIds = (p.invitedIds || []).filter(uid => String(uid) !== String(sbUid));
       p.m = (p.m || []).filter(name => name !== db.u.name);
       if (Array.isArray(p.accUs) && p.accUs.length >= 1 && p.accUs.length >= p.invitedIds.length) {
@@ -2206,6 +2221,7 @@ document.addEventListener('click', async e => {
         p.prop = { ...(p.prop || {}), st: 'sent', by: db.u.name, d: p.prop?.d || d0(1), t: p.prop?.t || '11:00', h: p.h };
       }
       if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
+      await sendAutoDm(u.id, `🤝 ${_('He aceptado tu interés en el plan:', 'Onartu dut zure interesa planean:')} ${planTitleText(p)}`);
       busyPlanIds.delete(String(v));
       toast(joinedCount >= maxFol
         ? _('¡Cupo completo! Plan enviado a Hurbil.', 'Kupoa beteta! Plana Hurbilera bidalita.')
