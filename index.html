@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>Hurbil · Siempre cerca de ti</title>
-<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=15">
+<link id="mf-link" rel="manifest" href="/Hurbil/manifest.json?v=17">
 <link rel="apple-touch-icon" href="/Hurbil/logo.png">
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <meta name="theme-color" content="#2D5373">
@@ -49,7 +49,7 @@ body.hc .live-story-hero{background:#000;border:2px solid #FFE600}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .spk{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:#DCE8F2;color:#1E293B;font-size:1.15rem;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 body.hc .spk{background:#1a1a00;border:2px solid #FFE600}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:.7rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.7rem}
 .mw{position:relative;margin:.7rem 0}
 .mb{display:flex;align-items:center;justify-content:center;width:100%;min-height:66px;border-radius:16px;padding:.9rem 3.6rem;font-size:1.25rem;font-weight:800;text-decoration:none;text-align:center}
 .mb.pri{background:var(--s);color:var(--st)}
@@ -143,7 +143,7 @@ window.killSplash = function() {
 </head>
 <body>
 <div id="splash" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;align-items:center;justify-content:center">
-  <video id="splash-vid" src="/Hurbil/intro.mp4?v=15" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
+  <video id="splash-vid" src="/Hurbil/intro.mp4?v=17" autoplay muted playsinline webkit-playsinline onended="window.killSplash()" onerror="window.killSplash()" style="width:100%;height:100%;max-width:540px;object-fit:contain;clip-path:inset(4% 4% 12% 4%)"></video>
   <button type="button" onclick="window.killSplash()" style="position:fixed;bottom:1.5rem;right:1.5rem;background:#2D5373;color:#fff;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:800;font-size:1.05rem;z-index:10000;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)">Saltar ></button>
 </div>
 <script>
@@ -554,6 +554,33 @@ const myReqs = () => {
   });
 };
 
+const myJointPlans = () => {
+  if (!isLoggedIn()) return [];
+  return (db.plans || []).filter(p => {
+    if (!p.prop || db.delPlans.includes(String(p.id))) return false;
+    if (String(p.ownerId) === String(sbUid)) return true;
+    if (String(p.accU) === String(sbUid)) return true;
+    if (Array.isArray(p.accUs) && p.accUs.some(id => String(id) === String(sbUid))) return true;
+    return Array.isArray(p.m) && (p.m.includes(db.u.name) || p.m.includes(fn()));
+  });
+};
+
+// Caducidad de bonos: 30 días para Bono 5h y 60 días para Plan Mensual (12h)
+const bonoMaxDays = b => b?.validDays || (b?.hTot >= 12 ? 60 : 30);
+const bonoCreatedTs = b => {
+  if (b?.createdAt) return Number(b.createdAt);
+  const numId = Number(b?.id);
+  if (numId > 1600000000000) return numId;
+  return Date.now();
+};
+const bonoExpiresTs = b => b?.expiresAt ? Number(b.expiresAt) : (bonoCreatedTs(b) + bonoMaxDays(b) * 864e5);
+const bonoDaysLeft = b => Math.max(0, Math.ceil((bonoExpiresTs(b) - Date.now()) / 864e5));
+const isBonoExpired = b => Date.now() > bonoExpiresTs(b);
+const bonoMaxDateStr = b => {
+  const dt = new Date(bonoExpiresTs(b));
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+};
+
 const bonoUsedHours = bonoReq => {
   if (!bonoReq) return 0;
   const bid = String(bonoReq.id);
@@ -567,19 +594,25 @@ const bonoUsedHours = bonoReq => {
   return direct + fromChildReqs + fromChildPlans;
 };
 
-const activeBonosWithBalance = () => {
-  return myReqs().filter(r => r.bono && r.st !== 'rejected' && (r.hTot - bonoUsedHours(r)) > 0);
+// Descuento extra de 1,50 €/h cuando una hora de bono se gasta en plan conjunto
+const bonoExtraSavings = bonoReq => {
+  if (!bonoReq) return 0;
+  const bid = String(bonoReq.id);
+  const sharedChildReqsH = myReqs()
+    .filter(r => String(r.fromBonoId) === bid && r.st !== 'rejected' && (r.joinMode === 'open' || r.joinMode === 'shared'))
+    .reduce((s, r) => s + sesH(r.ses), 0);
+  const sharedChildPlansH = myJointPlans()
+    .filter(p => String(p.fromBonoId) === bid && p.prop?.st !== 'cancelled' && p.prop?.st !== 'rejected')
+    .reduce((s, p) => s + (+p.h || 0), 0);
+  return (sharedChildReqsH + sharedChildPlansH) * 1.50;
 };
 
-const myJointPlans = () => {
-  if (!isLoggedIn()) return [];
-  return (db.plans || []).filter(p => {
-    if (!p.prop || db.delPlans.includes(String(p.id))) return false;
-    if (String(p.ownerId) === String(sbUid)) return true;
-    if (String(p.accU) === String(sbUid)) return true;
-    if (Array.isArray(p.accUs) && p.accUs.some(id => String(id) === String(sbUid))) return true;
-    return Array.isArray(p.m) && (p.m.includes(db.u.name) || p.m.includes(fn()));
-  });
+const totalUserWalletSavings = () => {
+  return myReqs().filter(r => r.bono && r.st !== 'rejected').reduce((sum, b) => sum + bonoExtraSavings(b), 0);
+};
+
+const activeBonosWithBalance = () => {
+  return myReqs().filter(r => r.bono && r.st !== 'rejected' && !isBonoExpired(r) && (r.hTot - bonoUsedHours(r)) > 0);
 };
 
 const stopSay = () => {
@@ -617,7 +650,7 @@ const go = r => {
 const toast = m => {
   const e = $('#toast'); if (!e) return;
   e.textContent = m; e.hidden = false;
-  clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 4500);
 };
 
 const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString(db.lang == 'eu' ? 'eu' : 'es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : "";
@@ -637,14 +670,36 @@ const formatChatDayLabel = isoStr => {
 };
 
 const estCalc = () => {
+  const isShared = (w.joinMode === 'friend' || w.joinMode === 'group_open' || w.joinMode === 'open');
   if (w.plan === 'use_bono') {
     const h = Math.max(1, +w.sh || 1);
+    const extraBonus = isShared ? h * 1.50 : 0;
     return {
       tot: 0,
-      sub: `${h} h ${_('descontadas de tu bono activo (ya pagado)', 'zure bono aktibotik deskontatuta (dagoeneko ordainduta)')}`
+      sub: isShared
+        ? `${h} h ${_('descontadas de tu bono activo + ahorro extra de', 'zure bono aktibotik deskontatuta + aurrezpen gehigarria:')} ${fmt(extraBonus)} (1,50 €/h ${_('por plan conjunto', 'plan bateratuagatik')})`
+        : `${h} h ${_('descontadas de tu bono activo (ya pagado)', 'zure bono aktibotik deskontatuta (dagoeneko ordainduta)')}`
     };
   }
-  const h = w.plan == 'normal' ? Math.max(1, +w.sh || 1) : Math.max(w.plan == 'bono' ? 5 : 12, sesH(w.ses));
+  if (w.plan === 'bono') {
+    const h = Math.max(5, sesH(w.ses));
+    const rem = Math.max(0, 5 - sesH(w.ses));
+    const extraBonus = isShared && sesH(w.ses) > 0 ? sesH(w.ses) * 1.50 : 0;
+    return {
+      tot: 97.50 + Math.max(0, h - 5) * 19.50,
+      sub: `${_('Bono 5 h (5 h a 19,50 €/h · caduca en 30 días)', '5 orduko bonoa (5 h 19,50 €/h · 30 egunetan iraungitzen da)')}${sesH(w.ses) > 0 ? ` · ${_('gastas ahora', 'orain gastatzen dituzu')} ${sesH(w.ses)} h ${_('y te quedan', 'eta geratzen zaizkizu')} ${rem} h` : ''}${extraBonus > 0 ? ` · +${fmt(extraBonus)} ${_('de ahorro extra por plan conjunto', 'aurrezpen gehigarri plan bateratuagatik')}` : ''}`
+    };
+  }
+  if (w.plan === 'month') {
+    const h = Math.max(12, sesH(w.ses));
+    const rem = Math.max(0, 12 - sesH(w.ses));
+    const extraBonus = isShared && sesH(w.ses) > 0 ? sesH(w.ses) * 1.50 : 0;
+    return {
+      tot: 216 + Math.max(0, h - 12) * 18,
+      sub: `${_('Plan Mensual (12 h a 18,00 €/h · caduca en 60 días)', 'Hileko Plana (12 h 18,00 €/h · 60 egunetan iraungitzen da)')}${sesH(w.ses) > 0 ? ` · ${_('gastas ahora', 'orain gastatzen dituzu')} ${sesH(w.ses)} h ${_('y te quedan', 'eta geratzen zaizkizu')} ${rem} h` : ''}${extraBonus > 0 ? ` · +${fmt(extraBonus)} ${_('de ahorro extra por plan conjunto', 'aurrezpen gehigarri plan bateratuagatik')}` : ''}`
+    };
+  }
+  const h = Math.max(1, +w.sh || 1);
   if (w.joinMode === 'friend' || w.joinMode === 'group_open') {
     const capTxt = w.joinMode === 'friend'
       ? `${w.friendIds.length + 1} ${_('personas', 'pertsona')}`
@@ -652,18 +707,6 @@ const estCalc = () => {
     return {
       tot: h * 16,
       sub: `${h} h × 16,00 €/h (${_('tarifa compartida por persona', 'partekatutako tarifa pertsonako')} · ${capTxt})`
-    };
-  }
-  if (w.plan == 'bono') {
-    return {
-      tot: 97.50 + Math.max(0, h - 5) * 19.50,
-      sub: h <= 5 ? _('Bono 5 h (5 h a 19,50 €/h · puedes gastar las horas en distintos servicios)', '5 orduko bonoa (5 h 19,50 €/h · orduak zerbitzu desberdinetan gasta ditzakezu)') : `97,50 € ${_('base', 'oinarria')} (5 h) + ${h - 5} h × 19,50 €/h`
-    };
-  }
-  if (w.plan == 'month') {
-    return {
-      tot: 216 + Math.max(0, h - 12) * 18,
-      sub: h <= 12 ? _('Plan Mensual (12 h a 18 €/h · puedes gastar las horas en distintos servicios)', 'Hileko Plana (12 h 18 €/h · orduak zerbitzu desberdinetan gasta ditzakezu)') : `216,00 € ${_('base', 'oinarria')} (12 h) + ${h - 12} h × 18,00 €/h`
     };
   }
   const baseSub = `${h} h × 21,00 €/h`;
@@ -718,7 +761,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v15</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v17</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -757,7 +800,8 @@ function ok() {
   if (w.plan == 'use_bono') {
     const bReq = db.reqs.find(r => String(r.id) === String(w.useBonoId));
     const rem = bReq ? (bReq.hTot - bonoUsedHours(bReq)) : 0;
-    bonoEnough = (+w.sh >= 1) && (+w.sh <= rem);
+    const withinExpiry = bReq ? (w.sd <= bonoMaxDateStr(bReq) && !isBonoExpired(bReq)) : false;
+    bonoEnough = (+w.sh >= 1) && (+w.sh <= rem) && withinExpiry;
   }
   return x == 1 ? (w.cat != null && (C[w.cat][2].length ? (w.opt != null && (w.opt != 'o' || w.txt.trim())) : w.txt.trim()))
     : x == 2 ? (!!w.plan && (w.plan !== 'use_bono' || !!w.useBonoId))
@@ -781,11 +825,11 @@ function help() {
       const on = w.cat == i;
       let sub = "";
       if (on) {
-        sub = '<div class="subpills">' + c[2].map((o, j) => `<button class="sp-pill ${w.opt === j ? 'on' : ""}" data-a="opt" data-v="${j}">${o[L()]}</button>`).join("")
-          + (c[2].length ? `<button class="sp-pill ${w.opt == 'o' ? 'on' : ""}" data-a="opt" data-v="o">${_('Otra actividad', 'Beste jarduera bat')}</button>` : "") + '</div>';
+        sub = '<div class="subpills">' + c[2].map((o, j) => `<button type="button" class="sp-pill ${w.opt === j ? 'on' : ""}" data-a="opt" data-v="${j}">${o[L()]}</button>`).join("")
+          + (c[2].length ? `<button type="button" class="sp-pill ${w.opt == 'o' ? 'on' : ""}" data-a="opt" data-v="o">${_('Otra actividad', 'Beste jarduera bat')}</button>` : "") + '</div>';
         if (!c[2].length || w.opt == 'o') sub += `<div style="margin:.4rem 0 .8rem"><textarea rows="2" data-f="w.txt" placeholder="${_('Cuéntanos qué necesitas', 'Kontatu zer behar duzun')}">${esc(w.txt)}</textarea></div>`;
       }
-      return `<div style="margin:.55rem 0"><div class="row"><button class="opt ${on ? 'on' : ""}" data-a="cat" data-v="${i}" aria-pressed="${on}"><span class="ic">${c[0]}</span><div><div style="font-weight:800;font-size:1.05rem">${c[1][L()]}</div><small class="mut" style="font-weight:600">${c[3][L()]}</small></div></button>${S(c[1][L()] + '. ' + c[3][L()])}</div>${sub}</div>`;
+      return `<div style="margin:.55rem 0"><div class="row"><button type="button" class="opt ${on ? 'on' : ""}" data-a="cat" data-v="${i}" aria-pressed="${on}"><span class="ic">${c[0]}</span><div><div style="font-weight:800;font-size:1.05rem">${c[1][L()]}</div><small class="mut" style="font-weight:600">${c[3][L()]}</small></div></button>${S(c[1][L()] + '. ' + c[3][L()])}</div>${sub}</div>`;
     }).join("");
   }
 
@@ -793,18 +837,19 @@ function help() {
     const bonos = activeBonosWithBalance();
     const bonoBtns = bonos.map(b => {
       const rem = b.hTot - bonoUsedHours(b);
+      const dLeft = bonoDaysLeft(b);
       const isOn = w.plan === 'use_bono' && String(w.useBonoId) === String(b.id);
-      return `<div style="margin:.55rem 0"><button class="opt ${isOn ? 'on' : ''}" style="width:100%;border-color:var(--s)" data-a="wusebono" data-v="${b.id}"><span class="ic">🎁</span><div><div style="font-weight:800;font-size:1.05rem;color:var(--s)">${_('Usar horas de mi', 'Erabili nire bonoaren orduak:')} ${b.hTot >= 12 ? _('Plan Mensual (12 h)', 'Hileko Plana (12 h)') : _('Bono 5 horas', '5 orduko bonoa')}</div><small class="mut" style="font-weight:700">${_('Te quedan', 'Geratzen zaizkizu')} <b>${rem} h</b> ${_('disponibles para gastar en este servicio (0,00 €)', 'eskuragarri zerbitzu honetan gastatzeko (0,00 €)')}</small></div></button></div>`;
+      return `<div style="margin:.55rem 0"><button type="button" class="opt ${isOn ? 'on' : ''}" style="width:100%;border-color:var(--s)" data-a="wusebono" data-v="${b.id}"><span class="ic">🎁</span><div><div style="font-weight:800;font-size:1.05rem;color:var(--s)">${_('Usar horas de mi', 'Erabili nire bonoaren orduak:')} ${b.hTot >= 12 ? _('Plan Mensual (12 h)', 'Hileko Plana (12 h)') : _('Bono 5 horas', '5 orduko bonoa')}</div><small class="mut" style="font-weight:700">${_('Te quedan', 'Geratzen zaizkizu')} <b>${rem} h</b> ${_('disponibles', 'eskuragarri')} · ⏳ ${_('caduca en', 'iraungitzen da')} <b>${dLeft} ${_('días', 'egunetan')}</b> (${fd(bonoMaxDateStr(b))}) · +1,50 €/h ${_('de ahorro extra si lo compartes', 'aurrezpen gehigarri partekatuz gero')}</small></div></button></div>`;
     }).join('');
 
     const modes = [
       ['normal', '1️⃣', _('Una sola vez (Normal)', 'Behin bakarrik (Normala)'), '21,00 € / ' + _('hora', 'ordua')],
-      ['bono', '🎟️', _('Comprar Bono 5 horas', '5 orduko bonoa erosi'), _('97,50 € (5 h a 19,50 €/h) · Gasta las horas cuando quieras en distintos servicios o planes', '97,50 € (5 h 19,50 €/h) · Gastatu orduak nahi duzunean zerbitzu edo plan desberdinetan')],
-      ['month', '📅', _('Comprar Plan Mensual Hurbil', 'Hurbil Hileko Plana erosi'), '216,00 € / ' + _('mes', 'hileko') + ' (12 h · 18,00 €/h)']
+      ['bono', '🎟️', _('Comprar Bono 5 horas (máx. 30 días)', '5 orduko bonoa erosi (geh. 30 egun)'), _('97,50 € (5 h a 19,50 €/h) · No hace falta gastar las 5 h de golpe · Tienes 30 días para usarlas + 1,50 €/h de ahorro extra en planes conjuntos', '97,50 € (5 h 19,50 €/h) · Ez dituzu 5 orduak batera gastatu behar · 30 egun dituzu erabiltzeko + 1,50 €/h aurrezpen gehigarri plan bateratuetan')],
+      ['month', '📅', _('Comprar Plan Mensual 12 horas (máx. 60 días)', 'Hileko Plana 12 ordu erosi (geh. 60 egun)'), _('216,00 € (12 h a 18,00 €/h) · Gasta las horas poco a poco · Tienes 60 días para usarlas + 1,50 €/h de ahorro extra en planes conjuntos', '216,00 € (12 h 18,00 €/h) · Gastatu orduak pixkanaka · 60 egun dituzu erabiltzeko + 1,50 €/h aurrezpen gehigarri plan bateratuetan')]
     ];
     h = head('2 · ' + _('Modalidad y tarifas', 'Modalitatea eta tarifak'), _('Modalidad y tarifas', 'Modalidad y tarifas'))
       + bonoBtns
-      + modes.map(m => `<div style="margin:.55rem 0"><button class="opt ${w.plan == m[0] ? 'on' : ""}" style="width:100%" data-a="wplan" data-v="${m[0]}"><span class="ic">${m[1]}</span><div><div style="font-weight:800;font-size:1.05rem">${m[2]}</div><small class="mut" style="font-weight:600">${m[3]}</small></div></button></div>`).join("")
+      + modes.map(m => `<div style="margin:.55rem 0"><button type="button" class="opt ${w.plan == m[0] ? 'on' : ""}" style="width:100%" data-a="wplan" data-v="${m[0]}"><span class="ic">${m[1]}</span><div><div style="font-weight:800;font-size:1.05rem">${m[2]}</div><small class="mut" style="font-weight:600">${m[3]}</small></div></button></div>`).join("")
       + `<div class="est-box"><small class="mut">${est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(est.tot)}</div></div>`;
   }
 
@@ -849,7 +894,7 @@ function help() {
     }
 
     h = head('3 · ' + _('¿Para quién, cómo y dónde?', 'Norentzat, nola eta non?'), _('¿Para quién, cómo y dónde?', 'Norentzat, nola eta non?'))
-      + `<div class="row" style="margin:.6rem 0"><button class="opt ${w.who == 'me' ? 'on' : ""}" style="justify-content:center" data-a="wwho" data-v="me">🙋 ${_('Para mí', 'Niretzat')}</button><button class="opt ${w.who == 'fam' ? 'on' : ""}" style="justify-content:center" data-a="wwho" data-v="fam">👨‍👩‍👧 ${_('Para un familiar', 'Senide batentzat')}</button></div>`
+      + `<div class="row" style="margin:.6rem 0"><button type="button" class="opt ${w.who == 'me' ? 'on' : ""}" style="justify-content:center" data-a="wwho" data-v="me">🙋 ${_('Para mí', 'Niretzat')}</button><button type="button" class="opt ${w.who == 'fam' ? 'on' : ""}" style="justify-content:center" data-a="wwho" data-v="fam">👨‍👩‍👧 ${_('Para un familiar', 'Senide batentzat')}</button></div>`
       + `<label>${_('¿Cómo quieres realizar la solicitud?', 'Nola egin nahi duzu eskaera?')}</label>`
       + joinModes.map(jm => `<div style="margin:.5rem 0"><button type="button" class="opt ${w.joinMode === jm[0] ? 'on' : ''}" style="width:100%" data-a="wjoinmode" data-v="${jm[0]}"><span class="ic">${jm[1]}</span><div><div style="font-weight:800;font-size:1.02rem">${jm[2]}</div><small class="mut" style="font-weight:600">${jm[3]}</small></div></button></div>`).join('')
       + subJoinUi
@@ -877,10 +922,11 @@ function help() {
     if (isSingle) {
       const bReq = w.plan === 'use_bono' ? db.reqs.find(r => String(r.id) === String(w.useBonoId)) : null;
       const maxDur = bReq ? Math.max(1, bReq.hTot - bonoUsedHours(bReq)) : 24;
-      const bonoBanner = bReq ? `<div class="card" style="background:var(--sb);border-color:var(--s)"><p style="margin:0;font-weight:800;color:var(--s)">🎁 ${_('Usando tu bono activo:', 'Zure bono aktiboa erabiltzen:')} ${_('te quedan', 'geratzen zaizkizu')} ${maxDur} h ${_('disponibles', 'eskuragarri')}</p></div>` : '';
+      const maxDateAttr = bReq ? `max="${bonoMaxDateStr(bReq)}"` : "";
+      const bonoBanner = bReq ? `<div class="card" style="background:var(--sb);border-color:var(--s)"><p style="margin:0;font-weight:800;color:var(--s)">🎁 ${_('Usando tu bono activo:', 'Zure bono aktiboa erabiltzen:')} ${_('te quedan', 'geratzen zaizkizu')} ${maxDur} h ${_('disponibles hasta el', 'eskuragarri data honetara arte:')} ${fd(bonoMaxDateStr(bReq))} (${bonoDaysLeft(bReq)} ${_('días', 'egun')})</p></div>` : '';
       h = head('4 · ' + _('Fecha, horario y precio', 'Data, ordutegia eta prezioa'), _('Fecha, horario y precio', 'Data, ordutegia eta prezioa'))
         + bonoBanner
-        + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" data-f="w.sd" value="${esc(w.sd)}">`
+        + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" ${maxDateAttr} data-f="w.sd" value="${esc(w.sd)}">`
         + `<label for="st">${_('Hora (mín. 1 hora de antelación)', 'Ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" ${minT ? `min="${minT}"` : ""} data-f="w.st" value="${esc(w.st)}">`
         + minHint
         + timeWarn
@@ -889,18 +935,20 @@ function help() {
         + `<div class="est-box"><small class="mut">${est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(est.tot)}</div></div>`;
     } else {
       const baseH = R0 ? R0.hTot : (w.plan == 'bono' ? 5 : 12), used = (R0 ? bonoUsedHours(R0) : 0) + sesH(w.ses), left = Math.max(0, baseH - used);
-      const px = `${_('Has programado ahora', 'Orain programatu dituzu')} <b>${used} h</b> ${_('de', '/')} <b>${baseH} h</b> · ` + (left > 0 ? `${_('te quedarán', 'geratuko zaizkizu')} <b>${left} h</b> ${_('en tu bolsa de horas para gastar más adelante en cualquier otro servicio o plan compartido', 'zure ordu-poltsan aurrerago beste edozein zerbitzu edo plan bateratutan gastatzeko')}` : _('¡Bono completo!', 'Bonoa beteta!'));
+      const validDays = R0 ? bonoMaxDays(R0) : (w.plan == 'bono' ? 30 : 60);
+      const maxDateAttr = R0 ? `max="${bonoMaxDateStr(R0)}"` : `max="${d0(validDays)}"`;
+      const px = `${_('Has programado ahora', 'Orain programatu dituzu')} <b>${used} h</b> ${_('de', '/')} <b>${baseH} h</b> · ` + (left > 0 ? `${_('te quedarán', 'geratuko zaizkizu')} <b>${left} h</b> ${_('en tu bolsa de horas (tienes', 'zure ordu-poltsan (')} <b>${validDays} ${_('días', 'egun')}</b> ${_('para gastarlas cuando quieras, sin tener que pedirlas todas de una)', 'dituzu nahi duzunean gastatzeko, guztiak batera eskatu beharrik gabe)')}` : _('¡Bono completo!', 'Bonoa beteta!'));
       h = head('4 · ' + _('Programa citas ahora (y guarda el resto para cuando quieras)', 'Programatu hitzorduak orain (eta gorde gainerakoa nahi duzunerako)'), _('Programa citas ahora', 'Programatu hitzorduak orain'))
         + `<div class="card"><p style="margin:0 0 .5rem">${px}</p><div class="bar"><i style="width:${Math.min(100, used / baseH * 100)}%"></i></div></div>`
         + `<div class="card"><h3 style="margin-top:0">${_('Añadir cita para este servicio (sin solaparse)', 'Gehitu hitzordua zerbitzu honetarako (gainjarri gabe)')}</h3>`
-        + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" data-f="w.sd" value="${esc(w.sd)}">`
+        + `<label for="sd">${_('Día', 'Eguna')}</label><input id="sd" type="date" min="${d0(0)}" ${maxDateAttr} data-f="w.sd" value="${esc(w.sd)}">`
         + `<label for="st">${_('Hora de inicio (mín. 1 hora de antelación)', 'Hasiera-ordua (gutxienez ordubete lehenago)')}</label><input id="st" type="time" ${minT ? `min="${minT}"` : ""} data-f="w.st" value="${esc(w.st)}">`
         + minHint
         + timeWarn
         + overlapWarn
         + `<label for="sh">${_('Duración de este día (horas)', 'Egun honetako iraupena (orduak)')}</label><input id="sh" type="number" min="1" max="12" data-f="w.sh" value="${esc(w.sh)}">`
-        + `<button id="btn-adds" class="btn s" style="width:100%;margin-top:.9rem" data-a="adds" ${slotOk && !conflict && (+w.sh >= 1) ? "" : 'disabled'}>+ ${_('Añadir esta cita al plan', 'Gehitu hitzordu hau planera')}</button></div>`
-        + (w.ses.length ? `<div class="card"><h3 style="margin-top:0">${_('Citas programadas', 'Programatutako hitzorduak')} (${w.ses.length})</h3>${w.ses.map((x, i) => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span>📅 <b>${fd(x.d)}</b> · ${esc(x.t)} · <b>${x.h} h</b></span><button class="btn g" style="min-height:40px;padding:.3rem .7rem" data-a="dels" data-v="${i}" aria-label="${_('Quitar cita', 'Kendu hitzordua')}">×</button></div>`).join("")}</div>` : "")
+        + `<button type="button" id="btn-adds" class="btn s" style="width:100%;margin-top:.9rem" data-a="adds" ${slotOk && !conflict && (+w.sh >= 1) ? "" : 'disabled'}>+ ${_('Añadir esta cita al plan', 'Gehitu hitzordu hau planera')}</button></div>`
+        + (w.ses.length ? `<div class="card"><h3 style="margin-top:0">${_('Citas programadas', 'Programatutako hitzorduak')} (${w.ses.length})</h3>${w.ses.map((x, i) => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span>📅 <b>${fd(x.d)}</b> · ${esc(x.t)} · <b>${x.h} h</b></span><button type="button" class="btn g" style="min-height:40px;padding:.3rem .7rem" data-a="dels" data-v="${i}" aria-label="${_('Quitar cita', 'Kendu hitzordua')}">×</button></div>`).join("")}</div>` : "")
         + `<div class="est-box"><small class="mut">${R0 ? `${used}/${R0.hTot} h ${_('usadas de tu bono', 'zure bonotik erabilita')}` : est.sub}</small><div style="font-weight:700;margin-top:.2rem">${_('Importe total estimado', 'Gutxi gorabeherako zenbateko osoa')}</div><div class="est-val">${fmt(R0 ? 0 : est.tot)}</div></div>`;
     }
   }
@@ -910,16 +958,20 @@ function help() {
     const isSingle = (w.plan == 'normal' || w.plan == 'use_bono');
     const planLbl = w.plan == 'use_bono'
       ? _('Con cargo a mi bono activo (0,00 €)', 'Nire bono aktiboaren kontura (0,00 €)')
-      : w.plan == 'bono' ? _('Bono 5 horas (bolsa de horas)', '5 orduko bonoa (ordu-poltsa)')
-      : w.plan == 'month' ? _('Plan Mensual Hurbil (12 h)', 'Hurbil Hileko Plana (12 h)')
+      : w.plan == 'bono' ? _('Bono 5 horas (caduca en 30 días)', '5 orduko bonoa (30 egunetan iraungitzen da)')
+      : w.plan == 'month' ? _('Plan Mensual Hurbil 12 h (caduca en 60 días)', 'Hurbil Hileko Plana 12 h (60 egunetan iraungitzen da)')
       : _('Una sola vez', 'Behin bakarrik');
     const sesList = isSingle ? [{ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }] : w.ses;
-    const totH = isSingle ? Math.max(1, +w.sh || 1) : Math.max(w.plan == 'bono' ? 5 : 12, sesH(w.ses));
+    const totH = isSingle ? Math.max(1, +w.sh || 1) : (w.plan == 'bono' ? 5 : 12);
+    const leftAfter = (!isSingle && (w.plan == 'bono' || w.plan == 'month')) ? Math.max(0, totH - sesH(sesList)) : 0;
+    const validDays = w.plan == 'bono' ? 30 : 60;
+    const isShared = (w.joinMode === 'friend' || w.joinMode === 'group_open' || w.joinMode === 'open');
+    const extraBonus = (w.plan === 'use_bono' || w.plan === 'bono' || w.plan === 'month') && isShared ? (sesH(sesList) * 1.50) : 0;
     const selFriends = w.friendIds.map(id => usersList.find(u => String(u.id) === String(id))?.name).filter(Boolean);
     const modeLbl = w.joinMode === 'friend'
       ? `🤝 ${_('Propuesta directa a seguidores', 'Zuzeneko proposamena jarraitzaileei')}: ${selFriends.join(' + ')} (${selFriends.length + 1} ${_('personas', 'pertsona')})`
       : w.joinMode === 'group_open'
-        ? `📣 ${_('Plan abierto en Comunidad para tus seguidores', 'Komunitatean irekitako plana zure jarraitzaileentzat')} (${_('máx.', 'geh.')} ${w.maxFol || 2} ${_('seguidor/es', 'jarraitzaile')} · 16 €/h)`
+        ? `📣 ${_('Plan abierto en Comunidad para tus seguidores', 'Komunitatean irekitako plana zure jarraitzaileentzat')} (${_('máx.', 'geh.')} ${w.maxFol || 2} ${_('seguidor/es', 'jarraitzaile')})`
         : w.joinMode === 'open'
           ? `🌍 ${_('Solo, pero abierta a que alguien se una (21 €/h → 16 €/h)', 'Bakarrik, baina norbait batzeko irekia (21 €/h → 16 €/h)')}`
           : `👤 ${_('Solo para mí (individual)', 'Niretzat bakarrik (banakakoa)')}`;
@@ -929,6 +981,8 @@ function help() {
       + `<p style="font-size:1.15rem;margin:.2rem 0"><b>${c[0]} ${c[1][L()]}</b></p>`
       + (subTxt ? `<p style="margin:.2rem 0">${esc(subTxt)}</p>` : "")
       + `<p class="mut" style="margin:.3rem 0">${planLbl} · ${totH} h</p>`
+      + (leftAfter > 0 ? `<p style="margin:.3rem 0;color:var(--s);font-weight:800">🎁 ${_('Te quedarán', 'Geratuko zaizkizu')} ${leftAfter} h ${_('en tu bolsa de horas durante', 'zure ordu-poltsan')} ${validDays} ${_('días para gastarlas cuando quieras', 'egunez nahi duzunean gastatzeko')}</p>` : "")
+      + (extraBonus > 0 ? `<p style="margin:.3rem 0;color:var(--p);font-weight:800">✨ ${_('Descuento extra por plan conjunto con bono:', 'Plan bateratuagatik deskontu gehigarria bonoarekin:')} +${fmt(extraBonus)} (1,50 €/h ${_('en tu hucha Hurbil', 'zure Hurbil itsulapikoan')})</p>` : "")
       + `<p style="margin:.3rem 0"><span class="bd">${esc(modeLbl)}</span></p>`
       + `<p style="margin:.3rem 0">${w.who == 'fam' ? _('Para un familiar', 'Senide batentzat') : _('Para mí', 'Niretzat')}: ${esc(w.rName)} · ${esc(w.rPhone)}</p>`
       + `<p style="margin:.3rem 0">📍 ${esc(w.rAddr)}</p>`
@@ -938,14 +992,15 @@ function help() {
       + `<p style="font-size:1.25rem;margin:.4rem 0"><b>${fmt(est.tot)}</b></p></div>`
       + (w.plan === 'use_bono'
         ? `<div class="est-box"><p style="margin:0">🎁 ${_('Estas horas se descuentan directamente de tu bono activo. No tienes que pagar nada adicional.', 'Ordu hauek zuzenean deskontatzen dira zure bono aktibotik. Ez duzu ezer gehigarririk ordaindu behar.')}</p></div>`
-        : `<label for="pay">${_('Forma de pago', 'Ordaintzeko modua')}</label><select id="pay" data-a="wpay"><option value="">${_('Elige una...', 'Aukeratu bat...')}</option>${PAY.map(p => `<option value="${p[0]}" ${w.pay == p[0] ? 'selected' : ""}>${db.lang == 'eu' ? p[2] : p[1]}</option>`).join("")}</select>`
+        : `<label>${_('Elige tu forma de pago', 'Aukeratu ordaintzeko modua')}</label>`
+          + `<div class="grid" style="margin:.4rem 0">${PAY.map(p => `<button type="button" class="opt ${w.pay == p[0] ? 'on' : ''}" style="min-height:56px" data-a="wpay" data-v="${p[0]}"><span style="font-weight:800;font-size:1.05rem">${db.lang == 'eu' ? p[2] : p[1]}</span></button>`).join("")}</div>`
           + (w.pay ? `<div class="est-box"><p style="margin:0">${_('No se realiza ningún cobro ahora. Una vez Hurbil acepte tu solicitud, recibirás las instrucciones para abonar el importe por el método elegido.', 'Orain ez da kobratzen. Hurbilek zure eskaera onartzen duenean, aukeratutako metodoaren bidez zenbatekoa ordaintzeko jarraibideak jasoko dituzu.')}</p></div>` : ""));
   }
 
   const nav = w.addTo && w.s == 4
-    ? `<button class="btn g" style="flex:1" data-a="cx">${_('Cancelar', 'Utzi')}</button><button class="btn s" style="flex:1" data-a="svs" ${w.ses.length ? "" : 'disabled'}>${_('Guardar citas', 'Hitzorduak gorde')}</button>`
-    : (w.s > 1 ? `<button class="btn g" style="flex:1" data-a="pv">← ${_('Atrás', 'Atzera')}</button>` : '<span></span>')
-      + (w.s < 5 ? `<button class="btn s" style="flex:1" id="nx" data-a="nx" ${ok() ? "" : 'disabled'}>${_('Continuar', 'Jarraitu')} →</button>` : `<button class="btn s" style="flex:1" id="nx" data-a="ok" ${ok() && !sendingReq ? "" : 'disabled'}>${sendingReq ? _('Enviando...', 'Bidaltzen...') : _('Enviar solicitud', 'Eskaera bidali')}</button>`);
+    ? `<button type="button" class="btn g" style="flex:1" data-a="cx">${_('Cancelar', 'Utzi')}</button><button type="button" class="btn s" style="flex:1" data-a="svs" ${w.ses.length ? "" : 'disabled'}>${_('Guardar citas', 'Hitzorduak gorde')}</button>`
+    : (w.s > 1 ? `<button type="button" class="btn g" style="flex:1" data-a="pv">← ${_('Atrás', 'Atzera')}</button>` : '<span></span>')
+      + (w.s < 5 ? `<button type="button" class="btn s" style="flex:1" id="nx" data-a="nx" ${ok() ? "" : 'disabled'}>${_('Continuar', 'Jarraitu')} →</button>` : `<button type="button" class="btn s" style="flex:1" id="nx" data-a="ok" ${ok() && !sendingReq ? "" : 'disabled'}>${sendingReq ? _('Enviando...', 'Bidaltzen...') : _('Enviar solicitud', 'Eskaera bidali')}</button>`);
 
   return `<div class="row" style="justify-content:space-between">${back()}<span></span></div><p style="margin:.6rem 0 .3rem;font-weight:700">${_('Paso', 'Urratsa')} ${w.s} ${_('de', '/')} 5</p><div class="bar" role="progressbar" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${w.s}" style="margin-bottom:.8rem"><i style="width:${w.s * 20}%"></i></div>${h}<div class="row" style="gap:.8rem;margin-top:1.2rem">${nav}</div>`;
 }
@@ -954,6 +1009,10 @@ function rcard(r) {
   const s = (ST[r.st] || ST.pending)[L()], tone = statusTone(r.st), t = `${svc(r)}. ${(r.ses || []).map(sl).join('. ')}. ${s}`, x = tr[r.id] || {};
   const usedBono = r.bono ? bonoUsedHours(r) : sesH(r.ses);
   const left = r.bono ? Math.max(0, r.hTot - usedBono) : 0;
+  const expired = r.bono ? isBonoExpired(r) : false;
+  const dLeft = r.bono ? bonoDaysLeft(r) : 0;
+  const extraSaved = r.bono ? bonoExtraSavings(r) : 0;
+
   let e = "";
   if (r.st == 'done') {
     if (r.rate) e = `<p><span class="star" style="cursor:default">${stars(r.rate.s)}</span> ${esc(r.rate.c)}</p>`;
@@ -972,17 +1031,19 @@ function rcard(r) {
     ? r.companions.map(c => c.name)
     : (r.companionName ? [r.companionName] : []);
   const modeTag = compList.length
-    ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🤝 ${_('Compartida con', 'Partekatuta')}: ${esc([r.cli, ...compList].join(' + '))} (16 €/h)</span></p>`
+    ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🤝 ${_('Compartida con', 'Partekatuta')}: ${esc([r.cli, ...compList].join(' + '))} (${r.fromBonoId ? 'Bono -1,50 €/h' : '16 €/h'})</span></p>`
     : (r.joinMode === 'open' && r.st === 'pending'
-      ? `<p><span class="bd">🌍 ${_('Abierta a que alguien se una en Comunidad', 'Komunitatean norbait batzeko irekia')} (21 €/h → 16 €/h)</span></p>`
+      ? `<p><span class="bd">🌍 ${_('Abierta a que alguien se una en Comunidad', 'Komunitatean norbait batzeko irekia')} (${r.fromBonoId ? 'Bono +1,50 €/h ahorro' : '21 €/h → 16 €/h'})</span></p>`
       : "");
-  const fromBonoTag = r.fromBonoId ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🎁 ${_('Pagado con tu bono de horas', 'Zure ordu-bonoarekin ordainduta')}</span></p>` : '';
+  const fromBonoTag = r.fromBonoId ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🎁 ${_('Pagado con tu bono de horas', 'Zure ordu-bonoarekin ordainduta')}${(r.joinMode === 'open' || r.joinMode === 'shared') ? ` (+${fmt(sesH(r.ses) * 1.50)} ${_('ahorro extra', 'aurrezpen gehigarri')})` : ''}</span></p>` : '';
 
-  const bonoBox = r.bono ? `<div class="card" style="background:var(--sb);border-color:var(--s);margin:.6rem 0">
-    <b>🎟️ ${_('Bolsa de horas de tu bono', 'Zure bonoaren ordu-poltsa')}</b>
+  const bonoBox = r.bono ? `<div class="card" style="background:var(--sb);border-color:${expired ? 'var(--r)' : 'var(--s)'};margin:.6rem 0">
+    <b>🎟️ ${_('Bolsa de horas de tu bono', 'Zure bonoaren ordu-poltsa')} (${_('máx.', 'geh.')} ${bonoMaxDays(r)} ${_('días', 'egun')})</b>
     <div class="bar" style="margin:.45rem 0"><i style="width:${Math.min(100, usedBono / r.hTot * 100)}%"></i></div>
-    <p style="margin:.2rem 0"><b>${usedBono} h</b> ${_('usadas', 'erabilita')} · <b style="color:var(--s)">${left} h ${_('disponibles', 'eskuragarri')}</b> (${_('de', '/')} ${r.hTot} h)</p>
-    ${left > 0 ? `<button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${r.id}">🎁 ${_('Gastar horas del bono en un servicio o plan', 'Gastatu bonoaren orduak zerbitzu edo plan batean')}</button>` : ''}
+    <p style="margin:.2rem 0"><b>${usedBono} h</b> ${_('usadas', 'erabilita')} · <b style="color:${expired ? 'var(--r)' : 'var(--s)'}">${expired ? _('Bono caducado', 'Bonoa iraungita') : `${left} h ${_('disponibles', 'eskuragarri')}`}</b> (${_('de', '/')} ${r.hTot} h)</p>
+    <p class="mut" style="margin:.2rem 0;font-size:.9rem">⏳ ${expired ? `${_('Caducó el', 'Iraungi zen:')} ${fd(bonoMaxDateStr(r))}` : `${_('Válido hasta el', 'Baliozkoa data honetara arte:')} <b>${fd(bonoMaxDateStr(r))}</b> (${_('te quedan', 'geratzen zaizkizu')} <b>${dLeft} ${_('días', 'egun')}</b>)`}</p>
+    ${extraSaved > 0 ? `<p style="margin:.2rem 0;color:var(--p);font-weight:800;font-size:.92rem">✨ ${_('Ahorro extra acumulado por planes conjuntos:', 'Plan bateratuengatik metatutako aurrezpen gehigarria:')} ${fmt(extraSaved)}</p>` : ''}
+    ${(!expired && left > 0) ? `<button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${r.id}">🎁 ${_('Gastar horas del bono en un servicio o plan', 'Gastatu bonoaren orduak zerbitzu edo plan batean')}</button>` : ''}
   </div>` : '';
 
   return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ""}${svc(r)}</h3>${S(t)}</div><div class="st-box ${tone}"><span>${esc(s)}</span>${r.w ? `<span>· 👤 ${esc(r.w)}</span>` : ""}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join("")}<p>${r.bono ? `${usedBono}/${r.hTot} h` : `${sesH(r.ses)}/${r.hTot} h`} · <b>${fmt(r.tot)}</b></p><p>${esc(r.addr)}</p>${fromBonoTag}${modeTag}${bonoBox}${storyUi}${pin}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">💬 ${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${delUi}${e}</article>`;
@@ -1005,7 +1066,7 @@ const jcard = p => {
     : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : "";
   const delPlanUi = canDelete ? `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="pdel" data-v="${p.id}">🗑️ ${_('Eliminar de mis solicitudes', 'Ezabatu nire eskaeretatik')}</button>` : "";
   const pinBlock = p.pin ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><b>🔑 ${_('Llaves digitales del plan', 'Planaren giltza digitalak')}</b><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${p.pin}</span></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${p.pinOut || '-'}</span></div></div></div>` : "";
-  const bonoBadge = p.fromBonoId ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🎁 ${_('Horas descontadas de tu bono', 'Zure bonotik deskontatutako orduak')}</span></p>` : '';
+  const bonoBadge = p.fromBonoId ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🎁 ${_('Horas descontadas de tu bono', 'Zure bonotik deskontatutako orduak')} · +${fmt((+p.h || 1) * 1.50)} ${_('de ahorro extra', 'aurrezpen gehigarri')}</span></p>` : '';
   return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(p.t[L()] || p.t.es)}</h3>${S((p.t[L()] || p.t.es) + '. ' + q)}</div><div class="st-box ${tone}"><span>${esc(q)}</span>${p.wWorker ? `<span>· 👤 ${esc(p.wWorker)}</span>` : ""}</div><p>📅 ${p.when ? p.when[L()] : esc(p.w)} · ${p.h} h · ${p.fromBonoId ? '0,00 € (Bono)' : `${fmt(pr(p.h, 2).tot)}/${_('persona', 'pertsona')}`}</p><p>👥 ${p.m.map(esc).join(' + ')}${seatInfo}</p>${bonoBadge}${pinBlock}<button class="btn g" style="width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir en Comunidad / Chat', 'Ireki Komunitatean / Txatean')}</button>${cancelUi}${delPlanUi}</article>`;
 };
 
@@ -1185,6 +1246,7 @@ function sos() {
 
 function prof() {
   const bonos = activeBonosWithBalance();
+  const walletSaved = totalUserWalletSavings();
   if (!isLoggedIn()) return back() + `<div class="card"><h2>👤 ${_('Crear cuenta o iniciar sesión', 'Kontua sortu edo saioa hasi')}</h2>
   <p class="mut">${_('Necesitas una cuenta en Hurbil para pedir ayuda, generar tus PIN de seguridad y conectar con vecinos.', 'Hurbilen kontu bat behar duzu laguntza eskatzeko, segurtasun-PINak sortzeko eta auzokideekin konektatzeko.')}</p>
   <label>${_('Correo electrónico', 'Posta elektronikoa')}</label><input id="pe" type="email" placeholder="tu@correo.com" value="${esc(db.u.contact)}">
@@ -1205,14 +1267,16 @@ function prof() {
   <label>${_('Dirección', 'Helbidea')}</label><input data-f="db.u.addr" value="${esc(db.u.addr)}">
   <label>${_('Familiar de contacto', 'Harremanetarako senidea')}</label><input data-f="db.u.fam" value="${esc(db.u.fam)}">
   <div class="row" style="margin-top:.8rem"><button class="btn s" style="flex:1" data-a="svprof">${_('Guardar cambios', 'Aldaketak gorde')}</button><button class="btn g" data-a="edprof">${_('Cancelar', 'Utzi')}</button></div>` : "";
+  const walletCard = walletSaved > 0 ? `<div class="card" style="background:#EFF5F1;border:2px solid var(--s)"><h3 style="margin-top:0;color:var(--s)">💰 ${_('Hucha de ahorro por planes conjuntos:', 'Plan bateratuengatiko aurrezpen-itsulapikoa:')} ${fmt(walletSaved)}</h3><p class="mut" style="margin:0">${_('Has ganado 1,50 €/h extra cada vez que has usado horas de tu bono en un plan conjunto.', '1,50 €/h gehigarri irabazi duzu zure bonoaren orduak plan bateratu batean erabili dituzun bakoitzean.')}</p></div>` : '';
   const bonoCard = bonos.length ? `<div class="card" style="border:2px solid var(--s)"><h3>🎟️ ${_('Mis bonos activos', 'Nire bono aktiboak')} (${bonos.length})</h3>${bonos.map(b => {
     const used = bonoUsedHours(b);
     const rem = Math.max(0, b.hTot - used);
-    return `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${b.hTot >= 12 ? _('Plan Mensual (12 h)', 'Hileko Plana (12 h)') : _('Bono 5 horas', '5 orduko bonoa')}</b> · <span style="color:var(--s);font-weight:800">${rem} h ${_('disponibles', 'eskuragarri')}</span> (${used}/${b.hTot} h)<br><button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${b.id}">🎁 ${_('Gastar horas en un servicio o plan', 'Gastatu orduak zerbitzu edo plan batean')}</button></div>`;
+    const dLeft = bonoDaysLeft(b);
+    return `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${b.hTot >= 12 ? _('Plan Mensual (12 h · 60 días)', 'Hileko Plana (12 h · 60 egun)') : _('Bono 5 horas (30 días)', '5 orduko bonoa (30 egun)')}</b> · <span style="color:var(--s);font-weight:800">${rem} h ${_('disponibles', 'eskuragarri')}</span> (${used}/${b.hTot} h)<br><small class="mut">⏳ ${_('Válido hasta el', 'Baliozkoa data honetara arte:')} ${fd(bonoMaxDateStr(b))} (${dLeft} ${_('días', 'egun')})</small><br><button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${b.id}">🎁 ${_('Gastar horas en un servicio o plan', 'Gastatu orduak zerbitzu edo plan batean')}</button></div>`;
   }).join('')}</div>` : "";
   return back() + `<div class="card"><div class="row">${avImg(db.u, 68)}<div class="grow"><h2>${esc(db.u.name)}</h2><p class="mut">${esc(db.u.user || "")} · 📍 ${esc(db.u.addr || 'Bilbao')}</p><p><b>${flw}</b> ${_('seguidores', 'jarraitzaile')} · <b>${ing}</b> ${_('seguidos', 'jarraituta')}</p></div></div>
   ${db.u.fam ? `<p class="mut" style="margin:.4rem 0">👪 ${_('Familiar', 'Senidea')}: <b>${esc(db.u.fam)}</b></p>` : ""}
-  <div class="row" style="margin-top:.8rem"><button class="btn g" style="flex:1" data-a="edprof">✏️ ${_('Editar perfil', 'Profila editatu')}</button><button class="btn g" data-a="out">${_('Cerrar sesión', 'Saioa itxi')}</button></div>${form}</div>${bonoCard}`;
+  <div class="row" style="margin-top:.8rem"><button class="btn g" style="flex:1" data-a="edprof">✏️ ${_('Editar perfil', 'Profila editatu')}</button><button class="btn g" data-a="out">${_('Cerrar sesión', 'Saioa itxi')}</button></div>${form}</div>${walletCard}${bonoCard}`;
 }
 
 function storyModal() {
@@ -1306,7 +1370,6 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
   const a = el.dataset.a;
-  if (a == 'wpay') { w.pay = el.value; render(); }
   if (a == 'upav') {
     const f = el.files[0]; if (!f) return;
     const r = new FileReader();
@@ -1454,6 +1517,7 @@ document.addEventListener('click', async e => {
   if (a == 'cat') { w.cat = +v; w.opt = null; w.txt = ""; }
   if (a == 'opt') { w.opt = v == 'o' ? 'o' : +v; if (v != 'o') w.txt = ""; }
   if (a == 'wplan') { w.plan = v; w.useBonoId = null; }
+  if (a == 'wpay') { w.pay = v; }
   if (a == 'wusebono') { w.plan = 'use_bono'; w.useBonoId = v; w.sh = 1; }
   if (a == 'spendbono') {
     Object.assign(w, WO());
@@ -1498,6 +1562,12 @@ document.addEventListener('click', async e => {
       toast(_('Debes elegir una hora con al menos 1 hora de antelación respecto a la actual.', 'Uneko ordua baino gutxienez ordubete lehenagoko ordua aukeratu behar duzu.'));
       return;
     }
+    const validDays = R0 ? bonoMaxDays(R0) : (w.plan == 'bono' ? 30 : 60);
+    const maxAllowedD = R0 ? bonoMaxDateStr(R0) : d0(validDays);
+    if (w.sd > maxAllowedD) {
+      toast(`${_('Esta fecha supera los', 'Data honek gainditzen ditu')} ${validDays} ${_('días de validez del bono.', 'eguneko bonoaren baliozkotasuna.')}`);
+      return;
+    }
     const conf = findSessionConflict(w.sd, w.st, dur, w.ses);
     if (conf) {
       toast(conf === 'plan_dup'
@@ -1510,7 +1580,8 @@ document.addEventListener('click', async e => {
       const parts = w.sd.split('-').map(Number);
       if (parts.length === 3) {
         const nextD = new Date(parts[0], parts[1] - 1, parts[2] + 1);
-        w.sd = `${nextD.getFullYear()}-${String(nextD.getMonth() + 1).padStart(2, '0')}-${String(nextD.getDate()).padStart(2, '0')}`;
+        const nextStr = `${nextD.getFullYear()}-${String(nextD.getMonth() + 1).padStart(2, '0')}-${String(nextD.getDate()).padStart(2, '0')}`;
+        if (nextStr <= maxAllowedD) w.sd = nextStr;
       }
       toast(_('Cita añadida', 'Hitzordua gehituta'));
     } else {
@@ -1531,6 +1602,7 @@ document.addEventListener('click', async e => {
   if (a == 'ok' && ok() && !sendingReq) {
     if (!isLoggedIn()) { toast(_('Inicia sesión primero.', 'Hasi saioa lehenik.')); go('prof'); return; }
     const isSingle = (w.plan == 'normal' || w.plan == 'use_bono');
+    const isBonoPurchase = (w.plan == 'bono' || w.plan == 'month');
     const sesList = isSingle ? [{ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }] : [...w.ses];
     if (sesList.some(x => !isSlotValid(x.d, x.t))) {
       toast(_('Revisa la hora: debe tener al menos 1 hora de antelación.', 'Berrikusi ordua: gutxienez ordubeteko aurrerapena izan behar du.'));
@@ -1549,8 +1621,12 @@ document.addEventListener('click', async e => {
     if (fromBonoId) {
       const bReq = db.reqs.find(r => String(r.id) === fromBonoId);
       const rem = bReq ? (bReq.hTot - bonoUsedHours(bReq)) : 0;
-      if (!bReq || sesH(sesList) > rem) {
-        toast(_('No te quedan suficientes horas en ese bono.', 'Ez zaizu nahikoa ordu geratzen bono horretan.'));
+      if (!bReq || isBonoExpired(bReq) || sesH(sesList) > rem) {
+        toast(_('Ese bono ha caducado o no tiene suficientes horas.', 'Bono hori iraungi da edo ez du nahikoa ordu.'));
+        return;
+      }
+      if (sesList.some(x => x.d > bonoMaxDateStr(bReq))) {
+        toast(`${_('Las citas del bono deben ser antes del', 'Bonoaren hitzorduak data hau baino lehen izan behar dira:')} ${fd(bonoMaxDateStr(bReq))}`);
         return;
       }
     }
@@ -1561,9 +1637,63 @@ document.addEventListener('click', async e => {
     const totH = isSingle ? Math.max(1, +w.sh || 1) : (w.plan == 'bono' ? 5 : 12);
     const localId = Date.now() + Math.floor(Math.random() * 900);
     const { pin, pinOut } = genTwoPins(db.reqs);
+    const validDays = w.plan == 'bono' ? 30 : 60;
+    const nowTs = Date.now();
+    const expTs = nowTs + validDays * 864e5;
 
     if (w.joinMode === 'friend' || w.joinMode === 'group_open') {
-      const planId = Date.now() + Math.floor(Math.random() * 900);
+      let linkedBonoId = fromBonoId;
+
+      if (isBonoPurchase) {
+        const bonoReqId = Date.now() + Math.floor(Math.random() * 900);
+        const bonoPins = genTwoPins(db.reqs);
+        const bonoReq = {
+          id: bonoReqId,
+          user_id: sbUid,
+          c: w.cat,
+          o: w.opt,
+          t: w.txt,
+          bono: true,
+          validDays: validDays,
+          createdAt: nowTs,
+          expiresAt: expTs,
+          fromBonoId: null,
+          hTot: totH,
+          ses: [],
+          tot: est.tot,
+          w: "",
+          st: 'pending',
+          pin: bonoPins.pin,
+          pinOut: bonoPins.pinOut,
+          who: w.who,
+          joinMode: 'solo',
+          int: [],
+          companions: [],
+          cli: w.rName,
+          addr: w.rAddr,
+          phone: w.rPhone,
+          rDo: w.rDo,
+          rNotes: w.rNotes,
+          pay: w.pay,
+          notes: w.rNotes,
+          rate: null
+        };
+        try {
+          if (sb) {
+            const { data: insB, error: errB } = await insertRequestSafe(bonoReq);
+            if (errB) throw errB;
+            if (insB && insB.id) bonoReq.id = insB.id;
+          }
+          db.reqs.unshift(bonoReq);
+          linkedBonoId = String(bonoReq.id);
+        } catch (err) {
+          sendingReq = false; render();
+          toast(_('No se pudo guardar el bono en la nube. Inténtalo de nuevo.', 'Ezin izan da bonoa hodeian gorde. Saiatu berriro.'));
+          return;
+        }
+      }
+
+      const planId = Date.now() + Math.floor(Math.random() * 900) + 1;
       const firstSes = sesList[0] || { d: w.sd, t: w.st, h: totH };
       const titleEs = `${c[1][0]}${subTxt ? ': ' + subTxt : ''}`;
       const titleEu = `${c[1][1]}${subTxt ? ': ' + subTxt : ''}`;
@@ -1588,7 +1718,7 @@ document.addEventListener('click', async e => {
         addr: w.rAddr,
         phone: w.rPhone,
         notes: w.rNotes,
-        fromBonoId: fromBonoId,
+        fromBonoId: linkedBonoId,
         c: [{ n: db.u.name || fn(), t: w.joinMode === 'group_open'
           ? _('Plan abierto publicado en Comunidad para mis seguidores (16 €/h). ¡Dale a "Me interesa" para apuntarte!', 'Plan irekia Komunitatean argitaratuta nire jarraitzaileentzat (16 €/h). Sakatu "Interesatzen zait" izena emateko!')
           : _('Propuesta enviada para hacer este plan juntos (16 €/h).', 'Plan hau elkarrekin egiteko proposamena bidalita (16 €/h).') }],
@@ -1609,9 +1739,11 @@ document.addEventListener('click', async e => {
         sendingReq = false;
         Object.assign(w, WO());
         go('reqs');
-        toast(newPlan.joinMode === 'group_open'
-          ? _('¡Plan abierto publicado en Comunidad para tus seguidores!', 'Plan irekia Komunitatean argitaratuta zure jarraitzaileentzat!')
-          : _('¡Propuesta enviada! Cuando tus seguidores acepten, pasará a Hurbil.', 'Proposamena bidalita! Zure jarraitzaileek onartzean, Hurbilera pasatuko da.'));
+        toast(isBonoPurchase
+          ? `${_('¡Bono adquirido y plan compartido publicado! Te quedan', 'Bonoa erosita eta plan bateratua argitaratuta! Geratzen zaizkizu')} ${totH - newPlan.h} h ${_('en tu bolsa durante', 'zure poltsan')} ${validDays} ${_('días.', 'egunez.')}`
+          : newPlan.joinMode === 'group_open'
+            ? _('¡Plan abierto publicado en Comunidad para tus seguidores!', 'Plan irekia Komunitatean argitaratuta zure jarraitzaileentzat!')
+            : _('¡Propuesta enviada! Cuando tus seguidores acepten, pasará a Hurbil.', 'Proposamena bidalita! Zure jarraitzaileek onartzean, Hurbilera pasatuko da.'));
       } catch (err) {
         sendingReq = false; render();
         toast(_('Error al crear el plan compartido. Inténtalo de nuevo.', 'Errorea plan bateratua sortzean. Saiatu berriro.'));
@@ -1625,7 +1757,10 @@ document.addEventListener('click', async e => {
       c: w.cat,
       o: w.opt,
       t: w.txt,
-      bono: w.plan == 'bono' || w.plan == 'month',
+      bono: isBonoPurchase,
+      validDays: isBonoPurchase ? validDays : null,
+      createdAt: nowTs,
+      expiresAt: isBonoPurchase ? expTs : null,
       fromBonoId: fromBonoId,
       hTot: totH,
       ses: sesList,
@@ -1705,9 +1840,9 @@ document.addEventListener('click', async e => {
       R.companionName = u.name;
       R.companions = [{ id: String(u.id), name: u.name }];
       R.int = [];
-      R.tot = totH * 16;
+      if (!R.fromBonoId) R.tot = totH * 16;
       if (sb) await sb.from('requests').update({ data: R }).eq('id', R.id);
-      toast(`${_('¡Genial! Compartirás el servicio con', 'Bikain! Zerbitzua partekatuko duzu:')} ${u.name} (16 €/h)`);
+      toast(`${_('¡Genial! Compartirás el servicio con', 'Bikain! Zerbitzua partekatuko duzu:')} ${u.name}`);
     }
   }
   if (a == 'rreject' && sbUid) {
