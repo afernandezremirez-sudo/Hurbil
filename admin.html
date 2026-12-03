@@ -16,6 +16,10 @@ header{background:var(--c);border-bottom:1px solid var(--bd);position:sticky;top
 .hw{max-width:860px;margin:auto;padding:.75rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
 main{max-width:860px;margin:auto;padding:1rem 1rem 5rem}
 h1,h2,h3{margin:.2rem 0;font-weight:800}
+.sec-title{margin:1.3rem 0 .5rem;padding:.55rem .9rem;border-radius:12px;background:var(--sb);border-left:5px solid var(--p);display:flex;align-items:center;justify-content:space-between;font-size:1.05rem}
+.sec-title.ok{border-left-color:var(--s);background:#EFF5F1}
+.sec-title.wait{border-left-color:#D97706;background:#FFFBEB}
+.sec-title.no{border-left-color:var(--r);background:#FEF2F2}
 .card{background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:1.1rem;margin:.85rem 0;box-shadow:0 1px 4px #1e293b0f}
 .row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
 .grow{flex:1}
@@ -43,19 +47,16 @@ input,select{font:inherit;font-size:16px;padding:.65rem .85rem;border:1px solid 
 <header id="hd"></header>
 <main id="app"></main>
 <div id="toast" hidden></div>
-
 <script>
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister())).catch(() => {});
 }
-
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 const sb = window.supabase.createClient(SB_URL, SB_KEY);
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
-
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
-const CATS = ['💬 Compañía', '🏠 Tareas del hogar', '🛒 Compras y recados', '🚶 Paseo y acompañamiento', '📱 Móvil y trámites', '✨ Otro servicio'];
+const CATS = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Móvil y trámites', 'Otro servicio'];
 const SUBS = [
   ['Charlar', 'Jugar a las cartas', 'Leer juntos', 'Ver una película'],
   ['Limpieza ligera', 'Doblar o recoger ropa', 'Preparar comida sencilla', 'Regar las plantas'],
@@ -64,7 +65,6 @@ const SUBS = [
   ['Configurar móvil o WhatsApp', 'Pedir cita médica / Osakidetza', 'Trámites o papeles sencillos', 'Videollamada con familiares'],
   []
 ];
-
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
@@ -97,7 +97,7 @@ const svcName = r => {
 };
 
 const planTitle = p => typeof p.t === 'string' ? p.t : (p.t?.es || p.t?.eu || 'Plan compartido');
-const planWhen = p => (p.when?.es || p.when?.eu || (typeof p.when === 'string' ? p.when : '') || (Array.isArray(p.ses) && p.ses.length ? p.ses.map(x => `${fd(x.d)} · ${x.t}`).join(', ') : (p.prop?.d ? `${fd(p.prop.d)} · ${p.prop.t}` : p.w || '')));
+const planWhen = p => (p.when?.es || p.when?.eu || (typeof p.when === 'string' ? p.when : '') || (Array.isArray(p.ses) && p.ses.length ? p.ses.map(x => `${fd(x.d)} ${x.t}`).join(', ') : (p.prop?.d ? `${fd(p.prop.d)} ${p.prop.t}` : p.w || '')));
 const planWorker = p => p.wWorker || p.w || p.prop?.w || '';
 
 function genPins() {
@@ -131,6 +131,123 @@ async function loadAll() {
   render();
 }
 
+function renderReqCard(r) {
+  const st = r.st || 'pending';
+  const isAcceptedAndAssigned = (st === 'assigned') || (st === 'accepted' && !!(r.w || '').trim());
+  const tone = (isAcceptedAndAssigned || ['ongoing', 'done'].includes(st)) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
+  const stTxt = st === 'pending'
+    ? 'Pendiente de aceptar'
+    : (st === 'accepted' && !(r.w || '').trim())
+    ? 'Aceptada · Falta asignar acompañante'
+    : isAcceptedAndAssigned
+    ? 'Organizado · Aceptada y asignada'
+    : st === 'ongoing'
+    ? 'En curso (fichada entrada)'
+    : st === 'done'
+    ? 'Finalizada (fichada salida)'
+    : st === 'rejected'
+    ? '✕ Rechazada'
+    : st;
+
+  const curW = workerSel[r.id] || r.w || W[0];
+  const sesTxt = (r.ses || []).map(s => `${fd(s.d)} ${s.t} (${s.h}h)`).join(', ');
+  const compNames = Array.isArray(r.companions) && r.companions.length
+    ? r.companions.map(c => c.name).join(', ')
+    : (r.companionName || '');
+
+  let actions = '';
+  if (st === 'pending') {
+    actions = `<div class="row" style="margin-top:.6rem">
+      <button class="btn s" onclick="setReqSt('${r.id}','accepted')">✓ Aceptar solicitud</button>
+      <button class="btn r" onclick="setReqSt('${r.id}','rejected')">✕ Rechazar</button>
+    </div>`;
+  } else if (st === 'accepted' || st === 'assigned') {
+    actions = `<div class="row" style="margin-top:.6rem">
+      <select onchange="workerSel['${r.id}']=this.value">${W.map(wName => `<option value="${esc(wName)}" ${curW === wName ? 'selected' : ''}>${esc(wName)}</option>`).join('')}</select>
+      <button class="btn" onclick="assignReqWorker('${r.id}')">👤 ${isAcceptedAndAssigned ? 'Cambiar acompañante' : 'Asignar acompañante'}</button>
+    </div>
+    ${isAcceptedAndAssigned ? `<div class="row" style="margin-top:.6rem;background:var(--sb);padding:.6rem;border-radius:12px">
+      <span>🔑 <b>Fichar entrada (PIN: ${esc(r.pin || '----')})</b>:</span>
+      <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['in_' + r.id] || '')}" oninput="pinInputs['in_${r.id}']=this.value">
+      <button class="btn s" onclick="checkInReq('${r.id}')">▶ Iniciar servicio</button>
+    </div>` : `<p class="mut" style="font-size:.86rem;margin:.4rem 0 0">Asigna un acompañante para pasar a <b>Organizado</b> y habilitar el fichaje.</p>`}`;
+  } else if (st === 'ongoing') {
+    actions = `<div class="row" style="margin-top:.6rem;background:#ECFDF5;padding:.6rem;border-radius:12px;border:1px solid #16A34A">
+      <span>🔐 <b>Fichar salida (PIN: ${esc(r.pinOut || '----')})</b>:</span>
+      <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['out_' + r.id] || '')}" oninput="pinInputs['out_${r.id}']=this.value">
+      <button class="btn s" onclick="checkOutReq('${r.id}')">✓ Finalizar servicio</button>
+    </div>`;
+  }
+
+  return `<article class="card">
+    <div class="row"><h3 class="grow">${esc(svcName(r))}</h3><span class="bd ${tone}">${stTxt}</span></div>
+    <p>👤 <b>${esc(r.cli || 'Cliente')}</b> · 📞 ${esc(r.phone || '')} · 📍 ${esc(r.addr || '')}</p>
+    <p>📅 ${esc(sesTxt || 'Bono sin citas aún')} · <b>${fmt(r.tot)}</b> (${esc(r.pay || '')})</p>
+    ${compNames ? `<p>🤝 <b>Compartida con:</b> ${esc(compNames)}</p>` : ''}
+    ${r.rDo ? `<p class="mut">📝 ${esc(r.rDo)}</p>` : ''}
+    ${r.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(r.pin)}</b> · PIN Salida: <b>${esc(r.pinOut || '-')}</b> ${r.startedAt ? `· Inicio: ${esc(r.startedAt)}` : ''} ${r.endedAt ? `· Fin: ${esc(r.endedAt)}` : ''}</p>` : ''}
+    ${actions}
+  </article>`;
+}
+
+function renderPlanCard(p) {
+  const st = p.prop?.st || 'sent';
+  const wAssigned = planWorker(p);
+  const isAcceptedAndAssigned = (st === 'assigned') || (st === 'accepted' && !!wAssigned.trim());
+  const tone = (isAcceptedAndAssigned || ['ongoing', 'done'].includes(st)) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
+  const stTxt = st === 'sent'
+    ? 'Grupo cerrado · Pendiente de aceptar'
+    : (st === 'accepted' && !wAssigned.trim())
+    ? 'Aceptado · Falta asignar acompañante'
+    : isAcceptedAndAssigned
+    ? 'Organizado · Aceptado y asignado'
+    : st === 'ongoing'
+    ? 'En curso'
+    : st === 'done'
+    ? 'Finalizado'
+    : st === 'rejected'
+    ? '✕ Rechazado'
+    : st;
+
+  const curW = workerSel['p_' + p.id] || wAssigned || W[0];
+  let actions = '';
+  if (st === 'sent') {
+    actions = `<div class="row" style="margin-top:.6rem">
+      <button class="btn s" onclick="setPlanSt('${p.id}','accepted')">✓ Aceptar plan conjunto</button>
+      <button class="btn r" onclick="setPlanSt('${p.id}','rejected')">✕ Rechazar</button>
+    </div>`;
+  } else if (st === 'accepted' || st === 'assigned') {
+    actions = `<div class="row" style="margin-top:.6rem">
+      <select onchange="workerSel['p_${p.id}']=this.value">${W.map(wName => `<option value="${esc(wName)}" ${curW === wName ? 'selected' : ''}>${esc(wName)}</option>`).join('')}</select>
+      <button class="btn" onclick="assignPlanWorker('${p.id}')">👤 ${isAcceptedAndAssigned ? 'Cambiar acompañante' : 'Asignar acompañante'}</button>
+    </div>
+    ${isAcceptedAndAssigned ? `<div class="row" style="margin-top:.6rem;background:var(--sb);padding:.6rem;border-radius:12px">
+      <span>🔑 <b>Fichar entrada (PIN: ${esc(p.pin || '----')})</b>:</span>
+      <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['pin_' + p.id] || '')}" oninput="pinInputs['pin_${p.id}']=this.value">
+      <button class="btn s" onclick="checkInPlan('${p.id}')">▶ Iniciar plan</button>
+    </div>` : `<p class="mut" style="font-size:.86rem;margin:.4rem 0 0">Asigna un acompañante para pasar a <b>Organizado</b> y habilitar el fichaje.</p>`}`;
+  } else if (st === 'ongoing') {
+    actions = `<div class="row" style="margin-top:.6rem;background:#ECFDF5;padding:.6rem;border-radius:12px;border:1px solid #16A34A">
+      <span>🔐 <b>Fichar salida (PIN: ${esc(p.pinOut || '----')})</b>:</span>
+      <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['pout_' + p.id] || '')}" oninput="pinInputs['pout_${p.id}']=this.value">
+      <button class="btn s" onclick="checkOutPlan('${p.id}')">✓ Finalizar plan</button>
+    </div>`;
+  }
+
+  return `<article class="card">
+    <div class="row"><h3 class="grow">🤝 ${esc(planTitle(p))}</h3><span class="bd ${tone}">${stTxt}</span></div>
+    <p>👥 <b>Grupo (${(p.m || []).length} personas):</b> ${esc((p.m || []).join(' + '))}</p>
+    <p>📅 ${esc(planWhen(p))} · ${p.h || 1} h · 📍 ${esc(p.addr || 'Bilbao')} · 📞 ${esc(p.phone || '')}</p>
+    ${p.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(p.pin)}</b> · PIN Salida: <b>${esc(p.pinOut || '-')}</b></p>` : ''}
+    ${actions}
+  </article>`;
+}
+
+function renderSection(title, tone, items, renderFn, emptyText) {
+  return `<div class="sec-title ${tone}"><span>${title}</span><span>${items.length}</span></div>`
+    + (items.length ? items.map(renderFn).join('') : `<p class="mut" style="margin:.4rem 0 1rem;padding-left:.4rem">${emptyText}</p>`);
+}
+
 function render() {
   $('#hd').innerHTML = `<div class="hw">
     <div class="row"><img src="/Hurbil/logo.png" style="width:40px;height:40px;border-radius:10px"><div><b>Hurbil · Administración y Fichaje</b><br><small class="mut">Panel de control Bilbao</small></div></div>
@@ -139,7 +256,7 @@ function render() {
 
   if (!unlocked) {
     $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:2rem auto">
-      <h2>🔐 Acceso Equipo Hurbil</h2>
+      <h2>🔒 Acceso Equipo Hurbil</h2>
       <p class="mut">Introduce la clave de administración para gestionar solicitudes, planes confirmados y fichajes por PIN.</p>
       <input id="apw" type="password" style="width:100%" placeholder="Contraseña" onkeydown="if(event.key==='Enter')tryUnlock()">
       <button id="btn-alogin" class="btn s" style="width:100%;margin-top:.8rem" onclick="tryUnlock()">Entrar al panel</button>
@@ -158,118 +275,56 @@ function render() {
     return (st === 'draft' || st === 'open_wait') || (st === 'sent' && joined === 0);
   });
 
-  const pendReqsCount = reqs.filter(r => r.st === 'pending').length;
-  const pendPlansCount = readyPlans.filter(p => (p.prop?.st || '') === 'sent').length;
+  // Clasificación de Solicitudes en 5 secciones
+  const reqPendiente = reqs.filter(r => {
+    const st = r.st || 'pending';
+    return st === 'pending' || (st === 'accepted' && !(r.w || '').trim());
+  });
+  const reqOrganizado = reqs.filter(r => {
+    const st = r.st || 'pending';
+    return st === 'assigned' || (st === 'accepted' && !!(r.w || '').trim());
+  });
+  const reqEnCurso = reqs.filter(r => r.st === 'ongoing');
+  const reqFinalizados = reqs.filter(r => r.st === 'done');
+  const reqRechazados = reqs.filter(r => r.st === 'rejected');
+
+  // Clasificación de Planes en 5 secciones
+  const planPendiente = readyPlans.filter(p => {
+    const st = p.prop?.st || 'sent';
+    return st === 'sent' || (st === 'accepted' && !planWorker(p).trim());
+  });
+  const planOrganizado = readyPlans.filter(p => {
+    const st = p.prop?.st || 'sent';
+    return st === 'assigned' || (st === 'accepted' && !!planWorker(p).trim());
+  });
+  const planEnCurso = readyPlans.filter(p => (p.prop?.st || '') === 'ongoing');
+  const planFinalizados = readyPlans.filter(p => (p.prop?.st || '') === 'done');
+  const planRechazados = readyPlans.filter(p => (p.prop?.st || '') === 'rejected');
 
   let body = `<div class="tabs">
-    <button class="btn ${tab === 'reqs' ? '' : 'g'}" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length}) ${pendReqsCount ? `· ⏳ ${pendReqsCount}` : ''}</button>
-    <button class="btn ${tab === 'plans' ? '' : 'g'}" onclick="tab='plans';render()">🤝 Planes conjuntos (${readyPlans.length}) ${pendPlansCount ? `· ⏳ ${pendPlansCount}` : ''}</button>
+    <button class="btn ${tab === 'reqs' ? '' : 'g'}" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length}) ${reqPendiente.length ? `· ${reqPendiente.length} pend.` : ''}</button>
+    <button class="btn ${tab === 'plans' ? '' : 'g'}" onclick="tab='plans';render()">🤝 Planes conjuntos (${readyPlans.length}) ${planPendiente.length ? `· ${planPendiente.length} pend.` : ''}</button>
     <button class="btn ${tab === 'chat' ? '' : 'g'}" onclick="tab='chat';render()">💬 Mensajes familias (${dms.length})</button>
   </div>`;
 
   if (tab === 'reqs') {
-    body += reqs.length ? reqs.map(r => {
-      const st = r.st || 'pending';
-      const tone = ['accepted', 'assigned', 'ongoing', 'done'].includes(st) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
-      const stTxt = {
-        pending: '⏳ Pendiente de aceptar',
-        accepted: '✓ Aceptada',
-        assigned: '✓ Acompañante asignado',
-        ongoing: '🟢 En curso (fichada entrada)',
-        done: '🏁 Finalizada (fichada salida)',
-        rejected: '✕ Rechazada'
-      }[st] || st;
-      const curW = workerSel[r.id] || r.w || W[0];
-      const sesTxt = (r.ses || []).map(s => `${fd(s.d)} ${s.t} (${s.h}h)`).join(', ');
-      const compNames = Array.isArray(r.companions) && r.companions.length ? r.companions.map(c => c.name).join(', ') : (r.companionName || '');
-
-      let actions = '';
-      if (st === 'pending') {
-        actions = `<div class="row" style="margin-top:.6rem">
-          <button class="btn s" onclick="setReqSt('${r.id}','accepted')">✓ Aceptar solicitud</button>
-          <button class="btn r" onclick="setReqSt('${r.id}','rejected')">✕ Rechazar</button>
-        </div>`;
-      } else if (st === 'accepted' || st === 'assigned') {
-        actions = `<div class="row" style="margin-top:.6rem">
-          <select onchange="workerSel['${r.id}']=this.value">${W.map(wName => `<option value="${esc(wName)}" ${curW === wName ? 'selected' : ''}>${esc(wName)}</option>`).join('')}</select>
-          <button class="btn" onclick="assignReqWorker('${r.id}')">👤 Asignar acompañante</button>
-        </div>
-        <div class="row" style="margin-top:.6rem;background:var(--sb);padding:.6rem;border-radius:12px">
-          <span>🔑 <b>Fichar entrada (PIN: ${esc(r.pin || '----')})</b>:</span>
-          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['in_' + r.id] || '')}" oninput="pinInputs['in_${r.id}']=this.value">
-          <button class="btn s" onclick="checkInReq('${r.id}')">▶ Iniciar servicio</button>
-        </div>`;
-      } else if (st === 'ongoing') {
-        actions = `<div class="row" style="margin-top:.6rem;background:#ECFDF5;padding:.6rem;border-radius:12px;border:1px solid #16A34A">
-          <span>🏁 <b>Fichar salida (PIN: ${esc(r.pinOut || '----')})</b>:</span>
-          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['out_' + r.id] || '')}" oninput="pinInputs['out_${r.id}']=this.value">
-          <button class="btn s" onclick="checkOutReq('${r.id}')">⏹ Finalizar servicio</button>
-        </div>`;
-      }
-
-      return `<article class="card">
-        <div class="row"><h3 class="grow">${esc(svcName(r))}</h3><span class="bd ${tone}">${stTxt}</span></div>
-        <p>👤 <b>${esc(r.cli || 'Cliente')}</b> · 📞 ${esc(r.phone || '')} · 📍 ${esc(r.addr || '')}</p>
-        <p>📅 ${esc(sesTxt || 'Bono sin citas aún')} · <b>${fmt(r.tot)}</b> (${esc(r.pay || '')})</p>
-        ${compNames ? `<p>🤝 <b>Compartida con:</b> ${esc(compNames)}</p>` : ''}
-        ${r.rDo ? `<p class="mut">📝 ${esc(r.rDo)}</p>` : ''}
-        ${r.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(r.pin)}</b> · PIN Salida: <b>${esc(r.pinOut || '-')}</b> ${r.startedAt ? `· Inicio: ${esc(r.startedAt)}` : ''} ${r.endedAt ? `· Fin: ${esc(r.endedAt)}` : ''}</p>` : ''}
-        ${actions}
-      </article>`;
-    }).join('') : '<div class="card"><p class="mut">No hay solicitudes registradas.</p></div>';
+    body += renderSection('⏳ Pendiente (sin aceptar o falta asignar)', 'wait', reqPendiente, renderReqCard, 'No hay solicitudes pendientes.');
+    body += renderSection('✅ Organizado (aceptado y asignado)', 'ok', reqOrganizado, renderReqCard, 'No hay solicitudes organizadas.');
+    body += renderSection('▶️ En curso', 'ok', reqEnCurso, renderReqCard, 'No hay servicios en curso ahora mismo.');
+    body += renderSection('🏁 Finalizados', '', reqFinalizados, renderReqCard, 'No hay solicitudes finalizadas.');
+    body += renderSection('✕ Rechazados', 'no', reqRechazados, renderReqCard, 'No hay solicitudes rechazadas.');
   }
 
   if (tab === 'plans') {
-    body += `<div class="card" style="background:var(--sb)"><p style="margin:0"><b>ℹ️ Regla de planes compartidos:</b> Aquí solo se pueden gestionar los planes cuyo grupo ya está cerrado (<b>sent</b>) con al menos 2 personas confirmadas. Los planes que siguen esperando seguidores en Comunidad aparecen abajo como informativos y bloqueados hasta que cierren grupo.</p></div>`;
-
-    body += readyPlans.length ? readyPlans.map(p => {
-      const st = p.prop?.st || 'sent';
-      const tone = ['accepted', 'assigned', 'ongoing', 'done'].includes(st) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
-      const stTxt = {
-        sent: '⏳ Grupo cerrado · pendiente de aceptar por Hurbil',
-        accepted: '✓ Aceptado por Hurbil',
-        assigned: '✓ Acompañante asignado',
-        ongoing: '🟢 En curso',
-        done: '🏁 Finalizado',
-        rejected: '✕ Rechazado'
-      }[st] || st;
-      const curW = workerSel['p_' + p.id] || planWorker(p) || W[0];
-
-      let actions = '';
-      if (st === 'sent') {
-        actions = `<div class="row" style="margin-top:.6rem">
-          <button class="btn s" onclick="setPlanSt('${p.id}','accepted')">✓ Aceptar plan conjunto</button>
-          <button class="btn r" onclick="setPlanSt('${p.id}','rejected')">✕ Rechazar</button>
-        </div>`;
-      } else if (st === 'accepted' || st === 'assigned') {
-        actions = `<div class="row" style="margin-top:.6rem">
-          <select onchange="workerSel['p_${p.id}']=this.value">${W.map(wName => `<option value="${esc(wName)}" ${curW === wName ? 'selected' : ''}>${esc(wName)}</option>`).join('')}</select>
-          <button class="btn" onclick="assignPlanWorker('${p.id}')">👤 Asignar acompañante</button>
-        </div>
-        <div class="row" style="margin-top:.6rem;background:var(--sb);padding:.6rem;border-radius:12px">
-          <span>🔑 <b>Fichar entrada (PIN: ${esc(p.pin || '----')})</b>:</span>
-          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['pin_' + p.id] || '')}" oninput="pinInputs['pin_${p.id}']=this.value">
-          <button class="btn s" onclick="checkInPlan('${p.id}')">▶ Iniciar plan</button>
-        </div>`;
-      } else if (st === 'ongoing') {
-        actions = `<div class="row" style="margin-top:.6rem;background:#ECFDF5;padding:.6rem;border-radius:12px;border:1px solid #16A34A">
-          <span>🏁 <b>Fichar salida (PIN: ${esc(p.pinOut || '----')})</b>:</span>
-          <input class="pin-inp" maxlength="4" placeholder="PIN" value="${esc(pinInputs['pout_' + p.id] || '')}" oninput="pinInputs['pout_${p.id}']=this.value">
-          <button class="btn s" onclick="checkOutPlan('${p.id}')">⏹ Finalizar plan</button>
-        </div>`;
-      }
-
-      return `<article class="card">
-        <div class="row"><h3 class="grow">🤝 ${esc(planTitle(p))}</h3><span class="bd ${tone}">${stTxt}</span></div>
-        <p>👥 <b>Grupo (${(p.m || []).length} personas):</b> ${esc((p.m || []).join(' + '))}</p>
-        <p>📅 ${esc(planWhen(p))} · ${p.h || 1} h · 📍 ${esc(p.addr || 'Bilbao')} · 📞 ${esc(p.phone || '')}</p>
-        ${p.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(p.pin)}</b> · PIN Salida: <b>${esc(p.pinOut || '-')}</b></p>` : ''}
-        ${actions}
-      </article>`;
-    }).join('') : '<div class="card"><p class="mut">No hay planes con grupo cerrado listos para gestionar.</p></div>';
+    body += `<div class="card" style="background:var(--sb)"><p style="margin:0"><b>ℹ️ Regla de planes compartidos:</b> Aquí se gestionan los planes cuyo grupo ya está cerrado (<b>sent</b>) con al menos 2 personas confirmadas. Los planes que siguen esperando seguidores en Comunidad aparecen abajo como informativos.</p></div>`;
+    body += renderSection('⏳ Pendiente (sin aceptar o falta asignar)', 'wait', planPendiente, renderPlanCard, 'No hay planes pendientes.');
+    body += renderSection('✅ Organizado (aceptado y asignado)', 'ok', planOrganizado, renderPlanCard, 'No hay planes organizados.');
+    body += renderSection('▶️ En curso', 'ok', planEnCurso, renderPlanCard, 'No hay planes en curso ahora mismo.');
+    body += renderSection('🏁 Finalizados', '', planFinalizados, renderPlanCard, 'No hay planes finalizados.');
+    body += renderSection('✕ Rechazados', 'no', planRechazados, renderPlanCard, 'No hay planes rechazados.');
 
     if (waitingPlans.length) {
-      body += `<details class="card"><summary><b>⏳ Planes aún esperando seguidores en Comunidad (${waitingPlans.length}) — bloqueados hasta que cierren grupo</b></summary>${waitingPlans.map(p => `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${esc(planTitle(p))}</b> · ${(p.m || []).join(' + ')} · <span class="mut">${esc(planWhen(p))}</span></div>`).join('')}</details>`;
+      body += `<details class="card" style="margin-top:1.2rem"><summary><b>⏳ Planes aún esperando seguidores en Comunidad (${waitingPlans.length} · bloqueados hasta que cierren grupo)</b></summary>${waitingPlans.map(p => `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${esc(planTitle(p))}</b> · ${(p.m || []).join(' + ')} · <span class="mut">${esc(planWhen(p))}</span></div>`).join('')}</details>`;
     }
   }
 
@@ -329,7 +384,7 @@ async function setReqSt(id, st) {
   }
   r.st = st;
   await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast(st === 'accepted' ? 'Solicitud aceptada' : 'Solicitud rechazada');
+  toast(st === 'accepted' ? 'Solicitud aceptada (asigna acompañante para organizarla)' : 'Solicitud rechazada');
   loadAll();
 }
 
@@ -339,7 +394,7 @@ async function assignReqWorker(id) {
   r.w = workerSel[r.id] || r.w || W[0];
   r.st = 'assigned';
   await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast('Acompañante asignado: ' + r.w);
+  toast('Organizado · Acompañante asignado: ' + r.w);
   loadAll();
 }
 
@@ -383,7 +438,7 @@ async function setPlanSt(id, st) {
   }
   p.prop = { ...(p.prop || {}), st };
   await sb.from('plans').upsert({ id: String(p.id), data: p });
-  toast(st === 'accepted' ? 'Plan conjunto aceptado' : 'Plan rechazado');
+  toast(st === 'accepted' ? 'Plan conjunto aceptado (asigna acompañante para organizarlo)' : 'Plan rechazado');
   loadAll();
 }
 
@@ -394,7 +449,7 @@ async function assignPlanWorker(id) {
   p.wWorker = wName;
   p.prop = { ...(p.prop || {}), st: 'assigned', w: wName };
   await sb.from('plans').upsert({ id: String(p.id), data: p });
-  toast('Acompañante asignado al plan: ' + wName);
+  toast('Organizado · Acompañante asignado al plan: ' + wName);
   loadAll();
 }
 
