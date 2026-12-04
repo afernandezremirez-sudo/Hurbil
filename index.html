@@ -634,15 +634,11 @@ const acceptedFriends = () => {
 
 const myReqs = () => {
   if (!isLoggedIn()) return [];
-  const uEmail = String(db.u.contact || '').trim().toLowerCase();
-  const uName = String(db.u.name || '').trim().toLowerCase();
   return (db.reqs || []).filter(r => {
     if (db.delReqs.includes(String(r.id))) return false;
     if (r.user_id && String(r.user_id) === String(sbUid)) return true;
     if (r.companionId && String(r.companionId) === String(sbUid)) return true;
     if (Array.isArray(r.companions) && r.companions.some(c => String(c.id) === String(sbUid))) return true;
-    if (uEmail && String(r.phone || '').trim().toLowerCase() === uEmail) return true;
-    if (uName && String(r.cli || '').trim().toLowerCase() === uName) return true;
     return false;
   });
 };
@@ -903,7 +899,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v24</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v25</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -1203,7 +1199,7 @@ function rcard(r) {
   if (r.st == 'done') {
     if (r.rate) e = `<p><span class="star" style="cursor:default">${stars(r.rate.s)}</span> ${esc(r.rate.c)}</p>`;
     else if (dl(r) <= 0) e = `<p class="mut">${_('El plazo de 24 horas para valorar ha terminado.', 'Baloratzeko 24 orduko epea amaitu da.')}</p>`;
-    else e = `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">${_('Valora a', 'Baloratu')} ${esc(r.w)} · ${_('te quedan', 'geratzen zaizkizu')} ${dl(r)} h</b>${S(_('Valora el servicio con estrellas', 'Balora ezazu zerbitzua izarrekin'))}</div>${[1, 2, 3, 4, 5].map(n => `<button class="star" data-a="star" data-id="${r.id}" data-v="${n}" aria-label="${n}">${n <= (x.s || 0) ? '★' : '☆'}</button>`).join('')}<textarea rows="2" data-f="tr.${r.id}.c" placeholder="${_('Escribe un comentario', 'Idatzi iruzkin bat')}">${esc(x.c || '')}</textarea><button class="btn" style="margin-top:.5rem" data-a="rate" data-id="${r.id}">${_('Enviar valoración', 'Balorazioa bidali')}</button></div>`;
+    else if (isOwner) e = `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">${_('Valora a', 'Baloratu')} ${esc(r.w)} · ${_('te quedan', 'geratzen zaizkizu')} ${dl(r)} h</b>${S(_('Valora el servicio con estrellas', 'Balora ezazu zerbitzua izarrekin'))}</div>${[1, 2, 3, 4, 5].map(n => `<button class="star" data-a="star" data-id="${r.id}" data-v="${n}" aria-label="${n}">${n <= (x.s || 0) ? '★' : '☆'}</button>`).join('')}<textarea rows="2" data-f="tr.${r.id}.c" placeholder="${_('Escribe un comentario', 'Idatzi iruzkin bat')}">${esc(x.c || '')}</textarea><button class="btn" style="margin-top:.5rem" data-a="rate" data-id="${r.id}">${_('Enviar valoración', 'Balorazioa bidali')}</button></div>`;
   }
   const pinSpeech = `${_('PIN de entrada', 'Sarrera-PINa')}: ${String(r.pin || '').split('').join(' ')}. ${_('PIN de salida', 'Irteera-PINa')}: ${String(r.pinOut || '').split('').join(' ')}`;
   const pin = r.pin ? `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">🔑 ${_('Llaves digitales de fichaje presencial', 'Aurrez aurreko fitxaketarako giltza digitalak')}</b>${S(pinSpeech)}</div><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${r.pin}</span><small class="mut">${r.startedAt ? '✅ ' + _('Usado', 'Erabilita') + ' ' + esc(r.startedAt) : _('Dáselo al llegar', 'Eman iristean')}</small></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${r.pinOut || '-'}</span><small class="mut">${r.endedAt ? '✅ ' + _('Usado', 'Erabilita') + ' ' + esc(r.endedAt) : _('Dáselo al marcharse', 'Eman joatean')}</small></div></div><small class="mut">${_('Apunta ambos códigos en un papel junto al teléfono fijo si el mayor no usa móvil. El acompañante necesita el primero para empezar y el segundo para cerrar la visita.', 'Idatzi bi kodeak paper batean telefono finkoaren ondoan adinekoak mugikorrik erabiltzen ez badu. Laguntzaileak lehena behar du hasteko eta bigarrena bisita ixteko.')}</small></div>` : '';
@@ -2084,11 +2080,13 @@ document.addEventListener('click', async e => {
   if (a == 'delreq_ask') askDelReq = id;
   if (a == 'delreq_no') askDelReq = null;
   if (a == 'delreq_yes') {
+    // Si no soy el dueño (por ejemplo, soy acompañante), solo se quita de mi pantalla
+    const ownReq = db.reqs.some(x => String(x.id) === String(id) && String(x.user_id) === String(sbUid));
     const idStr = String(id);
     db.delReqs = [...new Set([...(db.delReqs || []), idStr])];
     db.reqs = db.reqs.filter(x => String(x.id) !== idStr);
     askDelReq = null;
-    if (sb) {
+    if (sb && ownReq) {
       const qVal = /^\d+$/.test(idStr) ? Number(idStr) : idStr;
       await sb.from('requests').delete().eq('id', qVal);
     }
