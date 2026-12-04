@@ -33,7 +33,7 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
   <div class="hw">
     <div class="row">
       <img src="/Hurbil/logo.png" alt="" style="width:38px;height:38px;border-radius:9px;background:#fff;padding:2px">
-      <div><b>Hurbil · Trabajadores</b><br><small style="opacity:.9">Ficha de servicios · Bilbao</small></div>
+      <div><b>Hurbil · Trabajadores</b><br><small style="opacity:.9">Ficha de servicios · Bilbao · v<span id="appv"></span></small></div>
     </div>
     <div id="top-act"></div>
   </div>
@@ -50,6 +50,26 @@ if ('serviceWorker' in navigator) {
 
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
+// Auto-actualizar: si la página publicada tiene un número APP_V mayor, recarga con la nueva.
+// Sube APP_V cada vez que publiques un cambio en este archivo.
+const APP_V = 1;
+document.getElementById("appv").textContent = APP_V;
+async function checkAppUpdate() {
+  try {
+    if (isTyping()) return;
+    const res = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const m = (await res.text()).match(/const APP_V = (\d+);/);
+    const liveV = m ? +m[1] : 0;
+    if (liveV > APP_V && sessionStorage.getItem('hurbil_work_tried_v') !== String(liveV)) {
+      sessionStorage.setItem('hurbil_work_tried_v', String(liveV));
+      location.replace(location.pathname + '?v=' + liveV + location.hash);
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkAppUpdate(); });
+setInterval(checkAppUpdate, 5 * 60 * 1000);
+setTimeout(checkAppUpdate, 3000);
 // Sesión propia de la app de trabajadores (clave distinta a la app de clientes y al panel de admin)
 const sb = window.supabase.createClient(SB_URL, SB_KEY, {
   auth: { storageKey: 'hurbil-worker-auth', persistSession: true, autoRefreshToken: true }

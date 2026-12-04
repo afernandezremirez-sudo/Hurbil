@@ -53,7 +53,7 @@ All tables have RLS on; the anon key alone can read nothing. Never loosen a poli
 
 ## Versioning and deploys
 
-`index.html` has `const APP_V = NN;`, shown in the header as "Bilbao · vNN". Bump it on every published change to the client app: `checkAppUpdate()` fetches the live page without cache on open, when the tab becomes visible again and every 5 minutes, and reloads with `?v=NN` when the live `APP_V` is higher. That is how iPhones and installed web apps pick up new versions. GitHub Pages serves `main`; changes are live about a minute after pushing.
+`index.html` has `const APP_V = NN;`, shown in the header as "Bilbao · vNN". Bump it on every published change to the client app: `checkAppUpdate()` fetches the live page without cache on open, when the tab becomes visible again and every 5 minutes, and reloads with `?v=NN` when the live `APP_V` is higher. That is how iPhones and installed web apps pick up new versions. `admin.html` and `trabajadores.html` have their own `APP_V` and the same check (shown as "vNN" in their headers): bump the one in each file you change. GitHub Pages serves `main`; changes are live about a minute after pushing.
 
 ## Gotchas
 

@@ -52,6 +52,25 @@ if ('serviceWorker' in navigator) {
 }
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
+// Auto-actualizar: si la página publicada tiene un número APP_V mayor, recarga con la nueva.
+// Sube APP_V cada vez que publiques un cambio en este archivo.
+const APP_V = 1;
+async function checkAppUpdate() {
+  try {
+    if (isTyping()) return;
+    const res = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const m = (await res.text()).match(/const APP_V = (\d+);/);
+    const liveV = m ? +m[1] : 0;
+    if (liveV > APP_V && sessionStorage.getItem('hurbil_admin_tried_v') !== String(liveV)) {
+      sessionStorage.setItem('hurbil_admin_tried_v', String(liveV));
+      location.replace(location.pathname + '?v=' + liveV + location.hash);
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkAppUpdate(); });
+setInterval(checkAppUpdate, 5 * 60 * 1000);
+setTimeout(checkAppUpdate, 3000);
 // Sesión propia del panel (clave distinta a la app de clientes, para no cerrar la sesión del cliente en el mismo navegador)
 const sb = window.supabase.createClient(SB_URL, SB_KEY, {
   auth: { storageKey: 'hurbil-admin-auth', persistSession: true, autoRefreshToken: true }
@@ -294,7 +313,7 @@ function renderSection(title, tone, items, renderFn, emptyText) {
 
 function render() {
   $('#hd').innerHTML = `<div class="hw">
-    <div class="row"><img src="/Hurbil/logo.png" style="width:40px;height:40px;border-radius:10px"><div><b>Hurbil · Administración</b><br><small class="mut">Panel de control Bilbao</small></div></div>
+    <div class="row"><img src="/Hurbil/logo.png" style="width:40px;height:40px;border-radius:10px"><div><b>Hurbil · Administración</b><br><small class="mut">Panel de control Bilbao · v${APP_V}</small></div></div>
     ${unlocked ? `<div class="row"><button class="btn g" onclick="loadAll()">🔄 Actualizar</button><button class="btn g" onclick="logoutAdmin()">Salir</button></div>` : ''}
   </div>`;
 
