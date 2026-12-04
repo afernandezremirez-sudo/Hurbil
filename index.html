@@ -275,6 +275,28 @@ const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJ
 const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null;
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 
+// Versión de la app (sale arriba: "Bilbao · vNN"). Súbela en cada cambio que se publique.
+const APP_V = 26;
+// Auto-actualizar: el iPhone (y la app instalada) guardan la página vieja. Al abrir la app,
+// al volver a ella y cada 5 minutos, se mira si en internet hay una versión más nueva;
+// si la hay, se recarga con una dirección nueva (?v=NN) para saltarse la copia guardada.
+async function checkAppUpdate() {
+  try {
+    if (isUserTyping() || sendingReq) return;
+    const res = await fetch(location.pathname + '?check=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) return;
+    const m = (await res.text()).match(/const APP_V = (\d+);/);
+    const liveV = m ? +m[1] : 0;
+    if (liveV > APP_V && sessionStorage.getItem('hurbil_tried_v') !== String(liveV)) {
+      sessionStorage.setItem('hurbil_tried_v', String(liveV));
+      location.replace(location.pathname + '?v=' + liveV + location.hash);
+    }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkAppUpdate(); });
+setInterval(checkAppUpdate, 5 * 60 * 1000);
+setTimeout(checkAppUpdate, 3000);
+
 let sbUid = null, usersList = [], lastSeenDm = +(localStorage.getItem('hurbil_seen_dm') || 0),
   lastNotifDm = +(localStorage.getItem('hurbil_notif_dm') || 0),
   firstSync = true, askDelPlan = null, askDelReq = null, askDelStory = false, draftChat = '',
@@ -899,7 +921,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v25</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v${APP_V}</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
