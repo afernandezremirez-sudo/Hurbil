@@ -292,7 +292,7 @@ const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 
 // Versión de la app (sale arriba: "Bilbao · vNN"). Súbela en cada cambio que se publique.
-const APP_V = 27;
+const APP_V = 28;
 // Auto-actualizar: el iPhone (y la app instalada) guardan la página vieja. Al abrir la app,
 // al volver a ella y cada 5 minutos, se mira si en internet hay una versión más nueva;
 // si la hay, se recarga con una dirección nueva (?v=NN) para saltarse la copia guardada.
@@ -548,7 +548,10 @@ async function syncCloud(fromTimer = false) {
       db.u.on = 0;
     }
 
-    const { data: rList, error: rErr } = await sb.from('requests').select('*').order('id', { ascending: false });
+    // Solicitudes y planes: solo con sesión iniciada (sin sesión, Supabase no deja verlos: error 401)
+    const { data: rList, error: rErr } = session?.user
+      ? await sb.from('requests').select('*').order('id', { ascending: false })
+      : { data: null, error: 'sin_sesion' };
     if (!rErr && Array.isArray(rList)) {
       const cloudReqs = rList.map(r => {
         const d = (r.data && typeof r.data === 'object') ? r.data : {};
@@ -576,7 +579,9 @@ async function syncCloud(fromTimer = false) {
       db.reqs = cloudReqs;
     }
 
-    const { data: pList, error: pErr } = await sb.from('plans').select('*');
+    const { data: pList, error: pErr } = session?.user
+      ? await sb.from('plans').select('*')
+      : { data: null, error: 'sin_sesion' };
     if (!pErr && Array.isArray(pList)) {
       const storyRows = pList.filter(p => String(p.id).startsWith('story_')).map(p => ({ ...(p.data || {}), id: String(p.id) }));
       const now = Date.now();
