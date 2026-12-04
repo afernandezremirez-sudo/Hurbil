@@ -452,8 +452,10 @@ async function assignPlanWorker(id) {
 async function sendTeamMsg() {
   const txt = chatDraft.trim();
   if (!txt || !selUserChat) return;
+  // Los mensajes del equipo los manda Supabase (send_team_message), que comprueba que la sesión es de admin
+  const { error } = await sb.rpc('send_team_message', { p_receiver: selUserChat, p_text: txt });
+  if (error) { toast('No se pudo enviar: ' + error.message); return; }
   chatDraft = '';
-  await sb.from('direct_messages').insert({ sender_id: TEAM_ID, receiver_id: selUserChat, text: txt });
   loadAll();
 }
 
