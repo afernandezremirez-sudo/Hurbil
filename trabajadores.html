@@ -59,29 +59,17 @@ const ST = { pending: 'Pendiente', accepted: 'Aceptada', rejected: 'Rechazada', 
 
 const esc = s => String(s ?? "").replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toast = m => { const e = document.getElementById('toast'); if (!e) return; e.textContent = m; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => e.hidden = true, 3500); };
-const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-async function sbFetch(path, opts = {}) {
-  // Las peticiones van con la sesión del trabajador, no solo con la llave pública
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) throw new Error('Sesión caducada. Vuelve a entrar.');
-  const res = await fetch(SB_URL + '/rest/v1/' + path, {
-    method: opts.method || 'GET',
-    cache: 'no-store',
-    headers: {
-      'apikey': SB_KEY,
-      'Authorization': 'Bearer ' + session.access_token,
-      'Content-Type': 'application/json',
-      ...(opts.prefer ? { 'Prefer': opts.prefer } : {})
-    },
-    body: opts.body ? JSON.stringify(opts.body) : undefined
-  });
-  const txt = await res.text();
-  let data = null;
-  try { data = txt ? JSON.parse(txt) : null; } catch (e) { data = txt; }
-  if (!res.ok) throw new Error((data && data.message) || txt || ('HTTP ' + res.status));
-  return data;
-}
+// La app de trabajadores ya no lee las tablas directamente.
+// Usa dos funciones de Supabase:
+//   worker_my_visits(): solo los servicios asignados a este trabajador, SIN los PIN
+//   worker_check_pin(): el trabajador manda el PIN y Supabase lo comprueba y ficha
+const PIN_ERRORS = {
+  wrong_pin: k => k === 'in' ? 'PIN de Entrada incorrecto' : 'PIN de Salida incorrecto',
+  blocked: () => 'Demasiados PIN incorrectos. Espera 10 minutos y vuelve a probar.',
+  bad_state: () => 'Este servicio ya no está en ese paso. Pulsa 🔄 para actualizar.',
+  not_found: () => 'Este servicio ya no está asignado a ti. Pulsa 🔄 para actualizar.'
+};
 
 // wk = nombre del trabajador conectado. Ya no se guarda en una marca del navegador:
 // sale de su cuenta real (función my_worker_name en Supabase).
@@ -148,20 +136,11 @@ window.logoutWorker = async function() {
 async function loadAll(force = false) {
   if (!wk) return;
   try {
-    const [rData, pData] = await Promise.all([
-      sbFetch('requests?select=*&order=id.desc'),
-      sbFetch('plans?select=*')
-    ]);
+    const { data, error } = await sb.rpc('worker_my_visits');
+    if (error) throw error;
     dbErr = "";
-    const myNorm = norm(wk);
-    const nextReqs = Array.isArray(rData)
-      ? rData.map(r => ({ ...(r.data || {}), id: r.id, user_id: r.user_id })).filter(r => norm(r.w) === myNorm && r.st !== 'rejected')
-      : [];
-    const nextPlans = Array.isArray(pData)
-      ? pData.filter(p => !String(p.id).startsWith('story_'))
-          .map(p => ({ ...(p.data || {}), id: p.id }))
-          .filter(p => norm(p.wWorker) === myNorm && (!p.prop || (p.prop.st !== 'cancelled' && p.prop.st !== 'rejected')))
-      : [];
+    const nextReqs = Array.isArray(data?.requests) ? data.requests : [];
+    const nextPlans = Array.isArray(data?.plans) ? data.plans : [];
 
     const snap = JSON.stringify({ nextReqs, nextPlans });
     reqs = nextReqs;
@@ -176,58 +155,33 @@ async function loadAll(force = false) {
   }
 }
 
-window.checkReqPin = async function(id, kind) {
-  const r = reqs.find(x => String(x.id) === String(id));
-  if (!r) return;
-  const key = 'req_' + kind + '_' + id;
+// Manda el PIN a Supabase (worker_check_pin). Supabase comprueba que el servicio es de este
+// trabajador, que está en el paso correcto y que el PIN es bueno; si lo es, guarda el cambio.
+async function sendPin(target, id, kind) {
+  const key = (target === 'request' ? 'req_' : 'plan_') + kind + '_' + id;
   const val = (pinDrafts[key] || '').trim();
-  const nowStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-  if (kind === 'in') {
-    if (val !== String(r.pin)) { toast('PIN de Entrada incorrecto'); return; }
-    r.st = 'ongoing';
-    r.startedAt = nowStr;
-  } else {
-    if (val !== String(r.pinOut)) { toast('PIN de Salida incorrecto'); return; }
-    r.st = 'done';
-    r.endedAt = nowStr;
-    r.doneAt = Date.now();
-  }
-  pinDrafts[key] = '';
-  userBusyUntil = 0;
+  if (!val) { toast('Escribe el PIN'); return; }
   try {
-    await sbFetch('requests?id=eq.' + encodeURIComponent(r.id), { method: 'PATCH', body: { data: r } });
-    toast(kind === 'in' ? 'Servicio iniciado (' + nowStr + ')' : 'Servicio finalizado (' + nowStr + ')');
+    const { data, error } = await sb.rpc('worker_check_pin', {
+      p_kind: target, p_id: String(id), p_which: kind, p_pin: val
+    });
+    if (error) throw error;
+    if (!data?.ok) {
+      toast((PIN_ERRORS[data?.reason] || (() => 'No se pudo fichar'))(kind));
+      return;
+    }
+    pinDrafts[key] = '';
+    userBusyUntil = 0;
+    const what = target === 'request' ? 'Servicio' : 'Plan';
+    toast(what + (kind === 'in' ? ' iniciado (' : ' finalizado (') + (data.time || '') + ')');
     loadAll(true);
   } catch (e) {
-    toast('Error: ' + e.message);
+    toast('Error: ' + (e.message || e));
   }
-};
+}
 
-window.checkPlanPin = async function(id, kind) {
-  const p = plans.find(x => String(x.id) === String(id));
-  if (!p) return;
-  const key = 'plan_' + kind + '_' + id;
-  const val = (pinDrafts[key] || '').trim();
-  const nowStr = new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-  if (kind === 'in') {
-    if (val !== String(p.pin)) { toast('PIN de Entrada incorrecto'); return; }
-    p.wSt = 'ongoing';
-    p.startedAt = nowStr;
-  } else {
-    if (val !== String(p.pinOut)) { toast('PIN de Salida incorrecto'); return; }
-    p.wSt = 'done';
-    p.endedAt = nowStr;
-  }
-  pinDrafts[key] = '';
-  userBusyUntil = 0;
-  try {
-    await sbFetch('plans', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { id: String(p.id), data: p } });
-    toast(kind === 'in' ? 'Plan iniciado (' + nowStr + ')' : 'Plan finalizado (' + nowStr + ')');
-    loadAll(true);
-  } catch (e) {
-    toast('Error: ' + e.message);
-  }
-};
+window.checkReqPin = (id, kind) => sendPin('request', id, kind);
+window.checkPlanPin = (id, kind) => sendPin('plan', id, kind);
 
 function render() {
   const top = document.getElementById('top-act');
@@ -293,7 +247,7 @@ function render() {
     } else if (p.wSt === 'ongoing') {
       pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde las ${esc(p.startedAt || '')}</p>
         <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin('${p.id}','out')">Finalizar</button></div>`;
-    } else if (p.pin) {
+    } else if (p.hasPin) {
       pinUi = `<div class="row" style="margin-top:.6rem"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Entrada (4 dígitos)" value="${esc(pinDrafts[kIn] || '')}" oninput="pinDrafts['${kIn}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin('${p.id}','in')">Iniciar plan</button></div>`;
     }
     return `<div class="card">
