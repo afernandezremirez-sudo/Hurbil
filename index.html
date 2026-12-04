@@ -903,7 +903,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v23</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v24</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -1251,7 +1251,7 @@ const jcard = p => {
   const q = planStatusLabel(p);
   const tone = statusTone(effSt);
   const iAmOwner = sbUid && String(p.ownerId) === String(sbUid);
-  const canCancel = ['open_wait', 'draft', 'sent'].includes(effSt);
+  const canCancel = iAmOwner && ['open_wait', 'draft', 'sent'].includes(effSt);
   const canDelete = ['cancelled', 'rejected', 'expired'].includes(effSt);
   const maxSeats = p.maxFol || 2;
   const joinedCount = Math.max(0, (p.m ? p.m.length - 1 : 0));
@@ -2291,7 +2291,8 @@ document.addEventListener('click', async e => {
   if (a == 'pcancel_ask') { askDelPlan = v; }
   if (a == 'pcancel_no') { askDelPlan = null; }
   if (a == 'pcancel_yes') {
-    const p = db.plans.find(x => String(x.id) == String(v));
+    // Solo el creador del plan puede cancelarlo para todos
+    const p = db.plans.find(x => String(x.id) == String(v) && String(x.ownerId) === String(sbUid));
     if (p && p.prop) {
       busyPlanIds.add(String(v));
       p.prop.st = 'cancelled';
@@ -2305,9 +2306,11 @@ document.addEventListener('click', async e => {
   }
   if (a == 'pdel') {
     const idStr = String(v);
+    // Si no soy el creador, solo se quita de mi pantalla (no se borra para los demás)
+    const ownPlan = db.plans.find(x => String(x.id) === idStr && String(x.ownerId) === String(sbUid));
     db.delPlans = [...new Set([...(db.delPlans || []), idStr])];
     db.plans = db.plans.filter(x => String(x.id) !== idStr);
-    if (sb) await sb.from('plans').delete().eq('id', idStr);
+    if (sb && ownPlan) await sb.from('plans').delete().eq('id', idStr);
     toast(_('Plan eliminado de tus solicitudes', 'Plana zure eskaeretatik ezabatuta'));
   }
 
@@ -2334,9 +2337,11 @@ document.addEventListener('click', async e => {
       const p = db.plans.find(x => String(x.id) == String(v.split('|')[1]));
       if (p) {
         busyPlanIds.add(String(p.id));
-        p.c = [...(p.c || []), { n: db.u.name, t }];
-        if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
+        // El plan puede ser de otra persona: el mensaje lo añade una función de Supabase
+        const { error } = sb ? await sb.rpc('plan_add_message', { p_id: String(p.id), p_text: t }) : { error: null };
         busyPlanIds.delete(String(p.id));
+        if (error) { toast(_('No se ha podido enviar. Inténtalo de nuevo.', 'Ezin izan da bidali. Saiatu berriro.')); return; }
+        p.c = [...(p.c || []), { n: db.u.name, t }];
       }
     }
   }
