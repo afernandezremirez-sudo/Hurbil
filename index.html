@@ -122,6 +122,22 @@ body.hc .m div{border:1px solid #FFE600}
 .ig-bar input{border:none;background:transparent;flex:1;padding:.35rem 0;outline:none;font-size:16px;min-height:38px}
 .ig-send{background:none;border:0;color:#0095f6;font-weight:800;font-size:.96rem;padding:.4rem .75rem;min-height:38px}
 .ig-send:hover{color:#1877f2}
+/* Chats como WhatsApp */
+.mo-chat{max-width:640px;height:90vh;display:flex;flex-direction:column;padding:.9rem}
+.mo-chat .ig-feed{flex:1;max-height:none;min-height:0;background:var(--bg)}
+.chat-list{display:flex;flex-direction:column;gap:.35rem;margin-top:.5rem;overflow-y:auto}
+.chat-row{display:flex;align-items:center;gap:.75rem;width:100%;text-align:left;background:var(--c);border:1px solid var(--bd);border-radius:16px;padding:.7rem .8rem;min-height:72px;cursor:pointer;font:inherit;color:inherit}
+.chat-row:hover{background:var(--sb)}
+.chat-row-txt{flex:1;min-width:0}
+.chat-prev{color:var(--m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.95rem}
+.chat-prev-new{color:var(--t);font-weight:800}
+.chat-badge{background:var(--s);color:#fff;border-radius:999px;min-width:26px;height:26px;padding:0 .45rem;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:.9rem}
+.chat-head{display:flex;align-items:center;gap:.6rem;padding-bottom:.6rem;border-bottom:1px solid var(--bd);margin-bottom:.5rem}
+.chat-back{padding:.4rem .8rem;min-height:44px}
+.chat-bar{display:flex;gap:.5rem;margin-top:.6rem}
+.chat-bar input{flex:1;font-size:17px;min-height:52px;border-radius:14px}
+.chat-send{min-height:52px;padding:0 1.1rem;font-size:1.05rem}
+@media (max-width:600px){.ov-chat{padding:0}.mo-chat{height:100%;max-height:100%;border-radius:0;border:0}}
 .pin-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.5rem 0}
 .pin-box{background:var(--c);border:2px solid var(--p);border-radius:14px;padding:.65rem .8rem;text-align:center}
 .pin-box.out{border-color:var(--s)}
@@ -276,7 +292,7 @@ const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 
 // Versión de la app (sale arriba: "Bilbao · vNN"). Súbela en cada cambio que se publique.
-const APP_V = 26;
+const APP_V = 27;
 // Auto-actualizar: el iPhone (y la app instalada) guardan la página vieja. Al abrir la app,
 // al volver a ella y cada 5 minutos, se mira si en internet hay una versión más nueva;
 // si la hay, se recarga con una dirección nueva (?v=NN) para saltarse la copia guardada.
@@ -371,7 +387,7 @@ function notifyUser(title, body, url = '/Hurbil/#reqs') {
   sendSysNotif(title, body, url);
 }
 
-const unreadDmCount = () => sbUid ? dmList.filter(m => String(m.receiver_id) == String(sbUid) && (m.id || 0) > lastSeenDm).length : 0;
+const unreadDmCount = () => sbUid ? dmList.filter(m => String(m.receiver_id) == String(sbUid) && (m.id || 0) > seenFor(String(m.sender_id))).length : 0;
 
 const isFollowerOf = ownerId => {
   if (!sbUid || !ownerId) return false;
@@ -516,21 +532,16 @@ async function syncCloud(fromTimer = false) {
           localStorage.setItem('hurbil_notif_dm', String(lastNotifDm));
           if (!firstSync) {
             const isTeam = String(newest.sender_id) == TEAM_ID;
-            const inThatChat = (md == 'chat' && isTeam && mt == 'team') || (md == 'chat' && !isTeam && String(dmUser) == String(newest.sender_id));
+            const inThatChat = String(openChatPeer()) == String(newest.sender_id);
             if (!inThatChat) {
               const sender = isTeam ? { name: 'Equipo Hurbil' } : usersList.find(x => String(x.id) == String(newest.sender_id));
               notifyUser(sender?.name || _('Nuevo mensaje', 'Mezu berria'), newest.text, '/Hurbil/#chat');
             }
           }
         }
-        if (md == 'chat' && (dmUser || mt == 'team') && dms.length) {
-          const maxId = Math.max(...dms.map(x => x.id || 0));
-          if (maxId > lastSeenDm) {
-            lastSeenDm = maxId;
-            localStorage.setItem('hurbil_seen_dm', String(lastSeenDm));
-          }
-        }
         dmList = dms;
+        // Si hay una conversación abierta, sus mensajes nuevos ya están leídos
+        if (openChatPeer()) markSeen(openChatPeer());
       }
     } else {
       sbUid = null;
@@ -623,7 +634,7 @@ const PAY = [
 const LOGO = '<img src="/Hurbil/logo.png" alt="Logo Hurbil" style="width:44px;height:44px;border-radius:10px;object-fit:contain;flex:none">';
 const WO = () => ({ s: 1, cat: null, opt: null, txt: '', plan: 'normal', useBonoId: null, who: 'me', joinMode: 'solo', maxFol: 2, friendIds: [], rName: db.u.name || '', rAddr: db.u.addr || '', rPhone: db.u.contact || '', rDo: '', rNotes: '', sd: d0(1), st: '11:00', sh: 1, ses: [], addTo: 0, pay: '' });
 const w = WO(), tr = {}, lg = { u: '', p: '' }, wl = { n: W[0], p: '', pinIn: '', pinOut: '' }, X = { get db() { return db; }, w, tr, lg, wl };
-let route = (location.hash || '').replace('#', '').toLowerCase() || 'home', md = null, mt = 'friends', ct = 'neigh', fl = false, oc = null, sp = false, pm = 'create', fo = false, sayBtn = null, saySeq = 0;
+let route = (location.hash || '').replace('#', '').toLowerCase() || 'home', md = null, mt = 'list', ct = 'neigh', fl = false, oc = null, sp = false, pm = 'create', fo = false, sayBtn = null, saySeq = 0;
 
 const isLoggedIn = () => !!(sb && sbUid && db.u.on);
 
@@ -1459,42 +1470,74 @@ function team() {
     + (r.length ? `<h3>${_('Opiniones de familias', 'Familien iritziak')}</h3>` + r.map(x => `<article class="card"><b>${esc(x.w)}</b> <span class="star" style="font-size:1.3rem;cursor:default">${stars(x.rate.s)}</span><p>${esc(x.rate.c)}</p></article>`).join('') : '');
 }
 
+// ===== Chats (como WhatsApp) =====
+// mt = 'list' (lista de conversaciones), 'team' (chat con el equipo) o 'friends' (chat con dmUser).
+// No leídos por conversación: hurbil_seen_by guarda, para cada persona, el último mensaje suyo ya visto.
+let seenBy = (() => { try { return JSON.parse(localStorage.getItem('hurbil_seen_by') || '{}'); } catch (e) { return {}; } })();
+const seenFor = peer => (seenBy[peer] !== undefined ? seenBy[peer] : lastSeenDm);
+const unreadFrom = peer => sbUid ? dmList.filter(m => String(m.sender_id) == String(peer) && String(m.receiver_id) == String(sbUid) && (m.id || 0) > seenFor(String(peer))).length : 0;
+function markSeen(peer) {
+  if (!sbUid || !peer) return;
+  const ids = dmList.filter(m => String(m.sender_id) == String(peer) && String(m.receiver_id) == String(sbUid)).map(m => m.id || 0);
+  if (!ids.length) return;
+  seenBy[String(peer)] = Math.max(seenFor(String(peer)), ...ids);
+  try { localStorage.setItem('hurbil_seen_by', JSON.stringify(seenBy)); } catch (e) {}
+}
+const openChatPeer = () => md == 'chat' ? (mt == 'team' ? TEAM_ID : (mt == 'friends' ? dmUser : null)) : null;
+const chatTime = iso => {
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  return d.toDateString() === now.toDateString()
+    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+};
+const teamAv = sz => `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:var(--s);color:#fff;display:flex;align-items:center;justify-content:center;font-size:${Math.round(sz * .5)}px;flex-shrink:0">💚</div>`;
+
 function chat() {
-  const f = db.u.fam || _('Familiar', 'Senidea');
+  const closeBtn = `<button class="btn g" data-a="md" data-v="" aria-label="${_('Cerrar', 'Itxi')}">✕</button>`;
+  if (!isLoggedIn() || !sbUid) {
+    return `<div class="row"><h2 class="grow">💬 ${_('Mensajes', 'Mezuak')}</h2>${closeBtn}</div><p class="mut" style="margin:1rem 0">${_('Inicia sesión para chatear.', 'Hasi saioa txateatzeko.')}</p>`;
+  }
   const friends = acceptedFriends();
-  if (mt == 'friends' && friends.length && (!dmUser || !friends.some(u => String(u.id) == String(dmUser)))) {
-    dmUser = friends[0].id;
+  if (mt == 'friends' && !friends.some(u => String(u.id) == String(dmUser))) mt = 'list';
+  if (mt != 'team' && mt != 'friends') mt = 'list';
+
+  // --- Lista de conversaciones ---
+  if (mt == 'list') {
+    const lastWith = peer => { const c = dmList.filter(m => String(m.sender_id) == String(peer) || String(m.receiver_id) == String(peer)); return c[c.length - 1]; };
+    const row = (id, name, av, sub) => {
+      const last = lastWith(id), n = unreadFrom(id);
+      const preview = last ? (String(last.sender_id) == String(sbUid) ? _('Tú: ', 'Zu: ') : '') + last.text : sub;
+      return `<button type="button" class="chat-row" data-a="chatopen" data-v="${esc(String(id))}">${av}
+        <div class="chat-row-txt"><div class="row" style="gap:.4rem"><b class="grow">${esc(name)}</b><small class="mut">${last ? chatTime(last.created_at) : ''}</small></div>
+        <div class="row" style="gap:.4rem"><span class="grow chat-prev ${n ? 'chat-prev-new' : ''}">${esc(preview)}</span>${n ? `<span class="chat-badge">${n}</span>` : ''}</div></div></button>`;
+    };
+    const sorted = [...friends].sort((a, b) => ((lastWith(b.id) || {}).id || 0) - ((lastWith(a.id) || {}).id || 0));
+    return `<div class="row"><h2 class="grow">💬 ${_('Mensajes', 'Mezuak')}</h2>${closeBtn}</div>
+      <div class="chat-list">
+        ${row(TEAM_ID, 'Equipo Hurbil', teamAv(52), _('Escríbenos cuando quieras', 'Idatzi iezaguzu nahi duzunean'))}
+        ${sorted.map(u => row(u.id, u.name, avImg(u, 52), _('Toca para escribir', 'Sakatu idazteko'))).join('')}
+      </div>
+      ${friends.length ? '' : `<div class="card" style="background:var(--sb);margin:.6rem 0"><p style="margin:0 0 .6rem">${_('Para chatear con otras personas, primero tenéis que seguiros.', 'Beste pertsona batzuekin txateatzeko, lehenik elkar jarraitu behar duzue.')}</p><button class="btn s" data-a="go" data-v="comm">👥 ${_('Ir a Comunidad', 'Joan Komunitatera')}</button></div>`}`;
   }
-  const teamMsgs = sbUid ? dmList.filter(m => String(m.sender_id) == TEAM_ID || String(m.receiver_id) == TEAM_ID).map(m => ({ f: String(m.sender_id) == String(sbUid) ? 'u' : 'h', t: m.text, created_at: m.created_at })) : db.team;
-  let b = '';
-  if (mt == 'team') {
-    b = `<p class="mut" style="font-size:.9rem;margin:.2rem 0 .6rem">${_('Chat directo con el equipo Hurbil en tiempo real.', 'Zuzeneko txata Hurbil taldearekin denbora errealean.')}</p>`
-      + msgs(teamMsgs, db.u.name) + sendBox('team');
-  } else if (mt == 'friends') {
-    if (!isLoggedIn()) {
-      b = `<p class="mut" style="margin:1rem 0">${_('Inicia sesión para chatear con tus amigos.', 'Hasi saioa zure lagunekin txateatzeko.')}</p>`;
-    } else if (!friends.length) {
-      b = `<div class="card" style="background:var(--sb);margin:.6rem 0"><p style="margin:0 0 .6rem">${_('Aún no tienes amigos aceptados para chatear.', 'Oraindik ez duzu onartutako lagunik txateatzeko.')}</p><button class="btn s" data-a="go" data-v="comm">👥 ${_('Ir a Comunidad para seguir vecinos', 'Joan Komunitatera auzokideak jarraitzeko')}</button></div>`;
-    } else {
-      const peer = friends.find(u => String(u.id) == String(dmUser)) || friends[0];
-      const conv = dmList.filter(m => (String(m.sender_id) == String(sbUid) && String(m.receiver_id) == String(peer.id)) || (String(m.sender_id) == String(peer.id) && String(m.receiver_id) == String(sbUid)));
-      const bar = `<div class="row" style="overflow-x:auto;padding-bottom:.4rem;border-bottom:1px solid #efefef;margin-bottom:.5rem">${friends.map(u => `<button class="btn ${String(peer.id) == String(u.id) ? '' : 'g'}" style="padding:.35rem .7rem;min-height:42px;border-radius:999px" data-a="dm" data-v="${u.id}">${avImg(u, 28)}<span>${esc(u.name.split(' ')[0])}</span></button>`).join('')}</div>`;
-      let lastDay = '';
-      const feedHtml = conv.length ? conv.map(m => {
-        const dayLbl = m.created_at ? formatChatDayLabel(m.created_at) : '';
-        const daySep = (dayLbl && dayLbl !== lastDay) ? `<div class="ig-day-sep">${esc(dayLbl)}</div>` : '';
-        if (dayLbl) lastDay = dayLbl;
-        const tm = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-        return String(m.sender_id) == String(sbUid)
-          ? `${daySep}<div class="ig-me">${esc(m.text)}${tm ? `<div style="font-size:.68rem;opacity:.8;text-align:right;margin-top:2px">${tm}</div>` : ''}</div>`
-          : `${daySep}<div class="ig-them">${avImg(peer, 28)}<div class="ig-bubble">${esc(m.text)}${tm ? `<div style="font-size:.68rem;color:#6b7280;text-align:right;margin-top:2px">${tm}</div>` : ''}</div></div>`;
-      }).join('') : `<p class="mut" style="text-align:center;margin:2rem 0">👋 ${_('Saluda a', 'Agurtu')} ${esc(peer.name)}</p>`;
-      b = bar + `<div class="row" style="padding:.35rem 0;border-bottom:1px solid #efefef;margin-bottom:.4rem">${avImg(peer, 38)}<div class="grow"><b>${esc(peer.name)}</b><br><small class="mut">${esc(peer.username || '')} · ${_('Activo', 'Aktibo')}</small></div>${S(peer.name)}</div><div class="ig-feed">${feedHtml}</div><div class="ig-bar"><input placeholder="${_('Envía un mensaje...', 'Bidali mezu bat...')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="ig-send" data-a="send" data-v="dm">${_('Enviar', 'Bidali')}</button></div>`;
-    }
-  } else {
-    b = `<p>${_('Citas de', 'Hitzorduak:')} <b>${esc(fn())}</b> (${esc(db.u.addr)}):</p>` + myReqs().map(r => `<p>📅 ${svc(r)} · ${(r.ses || []).map(sl).join(', ')} · ${(ST[r.st] || ST.pending)[L()]}</p>`).join('');
-  }
-  return `<div class="row"><h2 class="grow">💬 ${_('Mensajes', 'Mezuak')}</h2><button class="btn g" data-a="md" data-v="">✕</button></div><div class="tabs"><button class="btn ${mt == 'friends' ? '' : 'g'}" data-a="mt" data-v="friends">👥 ${_('Amigos', 'Lagunak')}</button><button class="btn ${mt == 'team' ? '' : 'g'}" data-a="mt" data-v="team">🤝 ${_('Equipo Hurbil', 'Hurbil Taldea')}</button><button class="btn ${mt == 'fam' ? '' : 'g'}" data-a="mt" data-v="fam">👪 ${esc(f)}</button></div>${b}`;
+
+  // --- Una conversación, a pantalla completa ---
+  const isTeam = mt == 'team';
+  const peer = isTeam ? { id: TEAM_ID, name: 'Equipo Hurbil' } : friends.find(u => String(u.id) == String(dmUser));
+  const conv = dmList.filter(m => String(m.sender_id) == String(peer.id) || String(m.receiver_id) == String(peer.id));
+  let lastDay = '';
+  const feedHtml = conv.length ? conv.map(m => {
+    const dayLbl = m.created_at ? formatChatDayLabel(m.created_at) : '';
+    const daySep = (dayLbl && dayLbl !== lastDay) ? `<div class="ig-day-sep">${esc(dayLbl)}</div>` : '';
+    if (dayLbl) lastDay = dayLbl;
+    const tm = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    return String(m.sender_id) == String(sbUid)
+      ? `${daySep}<div class="ig-me">${esc(m.text)}${tm ? `<div style="font-size:.72rem;opacity:.85;text-align:right;margin-top:2px">${tm}</div>` : ''}</div>`
+      : `${daySep}<div class="ig-them">${isTeam ? teamAv(30) : avImg(peer, 30)}<div class="ig-bubble">${esc(m.text)}${tm ? `<div style="font-size:.72rem;color:#6b7280;text-align:right;margin-top:2px">${tm}</div>` : ''}</div>${S(m.text)}</div>`;
+  }).join('') : `<p class="mut" style="text-align:center;margin:2rem 0">👋 ${isTeam ? _('Escribe al equipo Hurbil. Te contestamos enseguida.', 'Idatzi Hurbil taldeari. Berehala erantzungo dizugu.') : `${_('Saluda a', 'Agurtu')} ${esc(peer.name)}`}</p>`;
+  return `<div class="chat-head"><button class="btn g chat-back" data-a="chatback">← ${_('Atrás', 'Atzera')}</button>${isTeam ? teamAv(40) : avImg(peer, 40)}<b class="grow" style="font-size:1.1rem">${esc(peer.name)}</b>${closeBtn}</div>
+    <div class="ig-feed">${feedHtml}</div>
+    <div class="chat-bar"><input aria-label="${_('Escribe un mensaje', 'Idatzi mezu bat')}" placeholder="${_('Escribe aquí...', 'Idatzi hemen...')}" value="${esc(draftChat)}" oninput="draftChat=this.value" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn s chat-send" data-a="send" data-v="${isTeam ? 'team' : 'dm'}">${_('Enviar', 'Bidali')} ➤</button></div>`;
 }
 
 function sos() {
@@ -1608,7 +1651,10 @@ function render() {
   $('#app').innerHTML = (V[route] || home)();
   const uDm = unreadDmCount();
   $('#fab').innerHTML = route == 'home' ? `<div class="fab"><button class="cb" data-a="md" data-v="chat">💬 ${_('Chat', 'Txata')}${uDm ? `<span class="badge">${uDm}</span>` : ''}</button><button class="sos" data-a="md" data-v="sos">SOS · SOS</button></div>` : '';
-  $('#md').innerHTML = md ? `<div class="ov" role="dialog" aria-modal="true" data-a="ov"><div class="mo">${md == 'sos' ? sos() : md == 'story' ? storyModal() : chat()}</div></div>` : '';
+  $('#md').innerHTML = md ? `<div class="ov${md == 'chat' ? ' ov-chat' : ''}" role="dialog" aria-modal="true" data-a="ov"><div class="mo${md == 'chat' ? ' mo-chat' : ''}">${md == 'sos' ? sos() : md == 'story' ? storyModal() : chat()}</div></div>` : '';
+  // En una conversación, bajar hasta el último mensaje
+  const chatFeed = document.querySelector(".mo-chat .ig-feed");
+  if (chatFeed) chatFeed.scrollTop = chatFeed.scrollHeight;
   save();
 }
 
@@ -1745,8 +1791,7 @@ document.addEventListener('click', async e => {
   if (a == 'md') {
     md = v || null;
     if (md == 'chat') {
-      if (!mt) mt = 'friends';
-      if (sbUid && dmList.length) { lastSeenDm = Math.max(lastSeenDm, ...dmList.map(x => x.id || 0)); localStorage.setItem('hurbil_seen_dm', String(lastSeenDm)); }
+      mt = 'list';
     }
   }
   if (a == 'openstory') { storyReqId = id; md = 'story'; }
@@ -1765,7 +1810,13 @@ document.addEventListener('click', async e => {
     if (!activeStories().length) route = prevRoute || 'home';
     else if (storyIdx >= activeStories().length) storyIdx = activeStories().length - 1;
   }
-  if (a == 'mt') { mt = v; if (v == 'team' && sbUid && dmList.length) { lastSeenDm = Math.max(lastSeenDm, ...dmList.map(x => x.id || 0)); localStorage.setItem('hurbil_seen_dm', String(lastSeenDm)); } }
+  if (a == 'mt') { mt = v; }
+  // Chats: abrir una conversación de la lista, o volver a la lista
+  if (a == 'chatopen') {
+    if (String(v) === TEAM_ID) { mt = 'team'; } else { mt = 'friends'; dmUser = v; }
+    markSeen(v);
+  }
+  if (a == 'chatback') { mt = 'list'; }
   if (a == 'ct') { ct = v; viewU = null; }
   if (a == 'vuser') viewU = v || null;
   if (a == 'sync') { await syncCloud(); toast(_('Actualizado', 'Eguneratuta')); return; }
@@ -1803,7 +1854,7 @@ document.addEventListener('click', async e => {
   if (a == 'frej' && sbUid) { await sb.from('follows').delete().eq('follower_id', v).eq('following_id', sbUid); await syncCloud(); render(); return; }
   if (a == 'dm') {
     dmUser = v; md = 'chat'; mt = 'friends';
-    if (sbUid && dmList.length) { lastSeenDm = Math.max(lastSeenDm, ...dmList.map(x => x.id || 0)); localStorage.setItem('hurbil_seen_dm', String(lastSeenDm)); }
+    markSeen(v);
   }
 
   if (a == 'cat') { w.cat = +v; w.opt = null; w.txt = ''; }
