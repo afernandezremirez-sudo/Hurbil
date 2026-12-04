@@ -70,6 +70,55 @@ const SUBS = [
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
+// ===== Aviso de precio =====
+// La app de clientes calcula el precio en el móvil, así que alguien con conocimientos podría
+// cambiarlo. Aquí se recalcula con las tarifas y, si no cuadra, la tarjeta muestra un aviso rojo.
+// Tarifas (iguales que en index.html): normal 21 €/h, compartido 16 €/h,
+// bono 5 h = 97,50 €, plan mensual 12 h = 216 €.
+const sesHours = a => (Array.isArray(a) ? a : []).reduce((s, x) => s + (+x.h || 0), 0);
+const near = (a, b) => Math.abs((+a || 0) - (+b || 0)) < 0.02;
+function bonoUsedH(bonoId) {
+  const live = x => String(x.fromBonoId || '') === String(bonoId) && !['rejected', 'cancelled'].includes(x.st || x.prop?.st);
+  return reqs.filter(live).reduce((s, r) => s + sesHours(r.ses), 0)
+    + plans.filter(live).reduce((s, p) => s + (sesHours(p.ses) || +p.h || 0), 0);
+}
+function priceProblems(x, kind) {
+  const out = [];
+  const tot = +x.tot || 0, hucha = +x.walletUsed || 0, paid = tot + hucha;
+  if (tot < 0 || hucha < 0) out.push('El precio o el descuento son negativos.');
+  if (x.fromBonoId) {
+    const b = reqs.find(r => String(r.id) === String(x.fromBonoId));
+    if (!b || !b.bono) out.push('Dice que usa un bono que no existe.');
+    else {
+      if (kind === 'req' && String(b.user_id) !== String(x.user_id)) out.push('Usa un bono de OTRA persona.');
+      if (!['accepted', 'assigned', 'ongoing', 'done'].includes(b.st)) out.push('El bono que usa todavía no está aceptado (¿está pagado?).');
+      const used = bonoUsedH(b.id);
+      if (used > (+b.hTot || 0)) out.push(`El bono tiene ${b.hTot} h y ya se han pedido ${used} h.`);
+    }
+    if (tot > 0.01) out.push(`Usa bono, pero pone que paga ${fmt(tot)}.`);
+  } else if (x.bono) {
+    const base = { 5: 97.5, 12: 216 }[+x.hTot];
+    // Si al comprar el bono ya pidió más horas de las que trae, las de más se cobran a 19,50 / 18 €/h
+    const ok = base && base + Math.max(0, sesHours(x.ses) - +x.hTot) * (+x.hTot === 5 ? 19.5 : 18);
+    if (!base) out.push(`Bono de ${x.hTot} h: solo existen de 5 h y de 12 h.`);
+    else if (!near(paid, ok)) out.push(`Este bono de ${x.hTot} h cuesta ${fmt(ok)}, pero pone ${fmt(paid)}.`);
+  } else {
+    const h = kind === 'plan' ? (sesHours(x.ses) || +x.h || 1) : (sesHours(x.ses) || 1);
+    const shared = kind === 'plan' || x.joinMode === 'friend' || x.joinMode === 'group_open';
+    const rate = shared ? 16 : 21;
+    if (!near(paid, h * rate)) out.push(`${h} h a ${fmt(rate)}/h son ${fmt(h * rate)}, pero pone ${fmt(paid)}.`);
+  }
+  if (hucha > 0.01) out.push(`ℹ️ Usa ${fmt(hucha)} de su hucha de promoción: comprueba que los tiene.`);
+  return out;
+}
+const priceWarn = (x, kind) => {
+  const p = priceProblems(x, kind);
+  if (!p.length) return '';
+  const serious = p.some(t => !t.startsWith('ℹ️'));
+  return `<div style="border:2px solid ${serious ? '#C0463F' : '#C9A227'};background:${serious ? '#FDECEA' : '#FFF8E1'};border-radius:12px;padding:.5rem .7rem;margin:.4rem 0">
+    <b>${serious ? '⚠️ El precio no cuadra: revísalo antes de aceptar' : 'Para revisar'}</b>
+    <ul style="margin:.3rem 0 0;padding-left:1.2rem">${p.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+};
 const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
 // El acceso ya no se guarda en una marca del navegador: depende de una sesión real de Supabase
@@ -186,6 +235,7 @@ function renderReqCard(r) {
     <div class="row"><h3 class="grow">${esc(svcName(r))}</h3><span class="bd ${tone}">${stTxt}</span></div>
     <p>👤 <b>${esc(r.cli || 'Cliente')}</b> · 📞 ${esc(r.phone || '')} · 📍 ${esc(r.addr || '')}</p>
     <p>📅 ${esc(sesTxt || 'Bono sin citas aún')} · <b>${fmt(r.tot)}</b> (${esc(r.pay || '')})</p>
+    ${priceWarn(r, 'req')}
     ${compNames ? `<p>🤝 <b>Compartida con:</b> ${esc(compNames)}</p>` : ''}
     ${r.rDo ? `<p class="mut">📝 ${esc(r.rDo)}</p>` : ''}
     ${r.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(r.pin)}</b> · PIN Salida: <b>${esc(r.pinOut || '-')}</b> ${r.startedAt ? `· Inicio: ${esc(r.startedAt)}` : ''} ${r.endedAt ? `· Fin: ${esc(r.endedAt)}` : ''}</p>` : ''}
@@ -231,6 +281,7 @@ function renderPlanCard(p) {
     <div class="row"><h3 class="grow">🤝 ${esc(planTitle(p))}</h3><span class="bd ${tone}">${stTxt}</span></div>
     <p>👥 <b>Grupo (${(p.m || []).length} personas):</b> ${esc((p.m || []).join(' + '))}</p>
     <p>📅 ${esc(planWhen(p))} · ${p.h || 1} h · 📍 ${esc(p.addr || 'Bilbao')} · 📞 ${esc(p.phone || '')}</p>
+    ${priceWarn(p, 'plan')}
     ${p.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(p.pin)}</b> · PIN Salida: <b>${esc(p.pinOut || '-')}</b> ${p.startedAt ? `· Inicio: ${esc(p.startedAt)}` : ''} ${p.endedAt ? `· Fin: ${esc(p.endedAt)}` : ''}</p>` : ''}
     ${actions}
   </article>`;
