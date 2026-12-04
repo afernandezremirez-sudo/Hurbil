@@ -161,6 +161,8 @@ window.killSplash = function() {
 <main id="app"></main>
 <div id="fab"></div>
 <div id="md"></div>
+<!-- Campo de foto de perfil FUERA de lo que se redibuja: así el iPhone no pierde la foto elegida -->
+<input type="file" id="avfile" accept="image/*" data-a="upav" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0" tabindex="-1" aria-hidden="true">
 <div id="toast" role="status" hidden></div>
 <script>
 if ('serviceWorker' in navigator) {
@@ -901,7 +903,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v21</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v22</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -1506,7 +1508,7 @@ function prof() {
   const flw = folRows.filter(x => String(x.following_id) == String(sbUid) && x.status == 'accepted').length,
     ing = folRows.filter(x => String(x.follower_id) == String(sbUid) && x.status == 'accepted').length;
   const form = editProf ? `<hr style="border:0;border-top:1px solid var(--bd);margin:1rem 0"><h3>✏️ ${_('Editar datos', 'Datuak editatu')}</h3>
-  <label>${_('Cambiar foto de perfil', 'Aldatu profileko argazkia')}</label><input type="file" accept="image/*" data-a="upav">
+  <label>${_('Cambiar foto de perfil', 'Aldatu profileko argazkia')}</label><label for="avfile" class="btn g" style="display:inline-flex;align-items:center;gap:.4rem;cursor:pointer">📷 ${_('Elegir foto', 'Aukeratu argazkia')}</label>
   <label>${_('Nombre completo', 'Izen-abizenak')}</label><input data-f="db.u.name" value="${esc(db.u.name)}">
   <label>${_('Nombre de usuario', 'Erabiltzaile-izena')}</label><input data-f="db.u.user" value="${esc(db.u.user)}">
   <label>${_('Dirección', 'Helbidea')}</label><input data-f="db.u.addr" value="${esc(db.u.addr)}">
@@ -1637,6 +1639,7 @@ document.addEventListener('change', async e => {
   const a = el.dataset.a;
   if (a == 'upav') {
     const f = el.files[0]; if (!f) return;
+    el.value = ''; // para poder elegir otra vez la misma foto
     const r = new FileReader();
     r.onload = ev => {
       const im = new Image();
@@ -1773,7 +1776,8 @@ document.addEventListener('click', async e => {
   }
   if (a == 'fol' && sbUid) {
     const rel = folRows.find(x => String(x.follower_id) == String(sbUid) && String(x.following_id) == String(v));
-    if (rel) await sb.from('follows').delete().eq('id', rel.id);
+    // La tabla follows no tiene columna "id": se borra por quién sigue a quién
+    if (rel) await sb.from('follows').delete().eq('follower_id', sbUid).eq('following_id', v);
     else { await sb.from('follows').insert({ follower_id: sbUid, following_id: v, status: 'pending' }); toast(_('Solicitado', 'Eskatuta')); }
     await syncCloud(); return;
   }
