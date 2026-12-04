@@ -1703,6 +1703,9 @@ document.addEventListener('change', async e => {
 
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-a]'); if (!el) return;
+  // Campos de foto/vídeo: se gestionan en el evento 'change'. Si aquí se redibujara la pantalla,
+  // el campo se sustituiría justo al abrir la galería y el iPhone perdería la foto elegida.
+  if (el.tagName == 'INPUT' && el.type == 'file') return;
   const a = el.dataset.a, v = el.dataset.v, id = el.dataset.id;
   if (el.tagName == 'A' && !['wa'].includes(a)) e.preventDefault();
   if (a == 'ov' && e.target != el) return;
