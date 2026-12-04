@@ -6,6 +6,7 @@
 <title>Hurbil Trabajadores</title>
 <link rel="icon" type="image/png" href="/Hurbil/logo.png">
 <meta name="theme-color" content="#447458">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#F6F7F5;--c:#fff;--bd:#E2E8F0;--p:#2D5373;--s:#447458;--sb:#EBF1F6;--sbd:#D6E2EC;--t:#1E293B;--r:#C0463F;--m:#64748B}
 *{box-sizing:border-box}
@@ -38,20 +39,7 @@ label{font-weight:800;display:block;margin:.6rem 0 .25rem}
   </div>
 </header>
 <main id="app">
-  <div class="card">
-    <h2>Acceso Trabajadores</h2>
-    <label for="wn">Trabajador</label>
-    <select id="wn">
-      <option value="Aimar Fernandez">Aimar Fernandez</option>
-      <option value="Ander Herrera">Ander Herrera</option>
-      <option value="Eder Fernandez">Eder Fernandez</option>
-      <option value="Eidan Irastorza">Eidan Irastorza</option>
-    </select>
-    <label for="wp">PIN de trabajador</label>
-    <input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')loginWorker()">
-    <p id="w-err" style="color:var(--r);font-weight:800;display:none">PIN incorrecto</p>
-    <button id="btn-wlogin" type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginWorker()">Entrar</button>
-  </div>
+  <div class="card"><p class="mut" style="margin:0">Comprobando sesión…</p></div>
 </main>
 <div id="toast" hidden></div>
 
@@ -62,7 +50,10 @@ if ('serviceWorker' in navigator) {
 
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
-const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
+// Sesión propia de la app de trabajadores (clave distinta a la app de clientes y al panel de admin)
+const sb = window.supabase.createClient(SB_URL, SB_KEY, {
+  auth: { storageKey: 'hurbil-worker-auth', persistSession: true, autoRefreshToken: true }
+});
 const C = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Ayuda con el móvil y trámites', 'Otro servicio'];
 const ST = { pending: 'Pendiente', accepted: 'Aceptada', rejected: 'Rechazada', assigned: 'Asignada', ongoing: 'En curso', done: 'Completada' };
 
@@ -71,12 +62,15 @@ const toast = m => { const e = document.getElementById('toast'); if (!e) return;
 const norm = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 async function sbFetch(path, opts = {}) {
+  // Las peticiones van con la sesión del trabajador, no solo con la llave pública
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('Sesión caducada. Vuelve a entrar.');
   const res = await fetch(SB_URL + '/rest/v1/' + path, {
     method: opts.method || 'GET',
     cache: 'no-store',
     headers: {
       'apikey': SB_KEY,
-      'Authorization': 'Bearer ' + SB_KEY,
+      'Authorization': 'Bearer ' + session.access_token,
       'Content-Type': 'application/json',
       ...(opts.prefer ? { 'Prefer': opts.prefer } : {})
     },
@@ -89,11 +83,16 @@ async function sbFetch(path, opts = {}) {
   return data;
 }
 
-let wk = null, reqs = [], plans = [], pinDrafts = {}, dbErr = "", lastSnap = "", userBusyUntil = 0, checkingLogin = false;
-try {
-  const savedWk = localStorage.getItem('hurbil_wk');
-  if (savedWk && W.includes(savedWk)) wk = savedWk;
-} catch (e) {}
+// wk = nombre del trabajador conectado. Ya no se guarda en una marca del navegador:
+// sale de su cuenta real (función my_worker_name en Supabase).
+let wk = null, reqs = [], plans = [], pinDrafts = {}, dbErr = "", lastSnap = "", userBusyUntil = 0, checkingLogin = false, checkingSession = true;
+try { localStorage.removeItem('hurbil_wk'); } catch (e) {}
+
+async function sessionWorkerName() {
+  const { data, error } = await sb.rpc('my_worker_name');
+  if (error) throw error;
+  return data || null;
+}
 
 const markBusy = () => { userBusyUntil = Date.now() + 4000; };
 document.addEventListener('pointerdown', markBusy, true);
@@ -106,43 +105,43 @@ const isTyping = () => {
   return ae && ['INPUT', 'SELECT', 'TEXTAREA'].includes(ae.tagName);
 };
 
+const showLoginErr = msg => {
+  const errEl = document.getElementById('w-err');
+  if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+};
+
 window.loginWorker = async function() {
   if (checkingLogin) return;
-  const nEl = document.getElementById('wn');
-  const pEl = document.getElementById('wp');
+  const email = (document.getElementById('wem')?.value || '').trim();
+  const password = document.getElementById('wp')?.value || '';
+  if (!email || !password) { showLoginErr('Escribe el correo y la contraseña'); return; }
   const btn = document.getElementById('btn-wlogin');
-  const name = nEl ? nEl.value : W[0];
-  const pin = pEl ? pEl.value.trim() : '';
-  if (!pin) return;
   checkingLogin = true;
   if (btn) { btn.disabled = true; btn.textContent = 'Comprobando...'; }
   try {
-    const valid = await sbFetch('rpc/verify_staff_pin', {
-      method: 'POST',
-      body: { p_role: name, p_pin: pin }
-    });
-    if (valid === true) {
-      wk = name;
-      try { localStorage.setItem('hurbil_wk', wk); } catch (e) {}
-      userBusyUntil = 0;
-      render();
-      loadAll(true);
-    } else {
-      const errEl = document.getElementById('w-err');
-      if (errEl) { errEl.textContent = 'PIN incorrecto'; errEl.style.display = 'block'; }
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { showLoginErr('Correo o contraseña incorrectos'); return; }
+    const name = await sessionWorkerName();
+    if (!name) {
+      await sb.auth.signOut();
+      showLoginErr('Esta cuenta no es de un trabajador de Hurbil');
+      return;
     }
+    wk = name;
+    userBusyUntil = 0;
+    render();
+    loadAll(true);
   } catch (e) {
-    const errEl = document.getElementById('w-err');
-    if (errEl) { errEl.textContent = 'Error de conexión: ' + e.message; errEl.style.display = 'block'; }
+    showLoginErr('Error de conexión: ' + (e.message || e));
   } finally {
     checkingLogin = false;
     if (btn) { btn.disabled = false; btn.textContent = 'Entrar'; }
   }
 };
 
-window.logoutWorker = function() {
-  wk = null;
-  try { localStorage.removeItem('hurbil_wk'); } catch (e) {}
+window.logoutWorker = async function() {
+  try { await sb.auth.signOut(); } catch (e) {}
+  wk = null; reqs = []; plans = []; lastSnap = ''; dbErr = '';
   render();
 };
 
@@ -235,14 +234,18 @@ function render() {
   const app = document.getElementById('app');
   if (!app) return;
   if (top) top.innerHTML = wk ? `<div class="row"><button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="loadAll(true)">🔄</button><button type="button" class="btn g" style="min-height:38px;padding:.3rem .8rem" onclick="logoutWorker()">Salir</button></div>` : '';
+  if (checkingSession) {
+    app.innerHTML = `<div class="card"><p class="mut" style="margin:0">Comprobando sesión…</p></div>`;
+    return;
+  }
   if (!wk) {
     app.innerHTML = `<div class="card">
       <h2>Acceso Trabajadores</h2>
-      <label for="wn">Trabajador</label>
-      <select id="wn">${W.map(n => `<option value="${n}">${n}</option>`).join('')}</select>
-      <label for="wp">PIN de trabajador</label>
-      <input id="wp" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')loginWorker()">
-      <p id="w-err" style="color:var(--r);font-weight:800;display:none">PIN incorrecto</p>
+      <label for="wem">Correo</label>
+      <input id="wem" type="email" autocomplete="username" placeholder="tu correo de trabajador">
+      <label for="wp">Contraseña</label>
+      <input id="wp" type="password" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')loginWorker()">
+      <p id="w-err" style="color:var(--r);font-weight:800;display:none"></p>
       <button id="btn-wlogin" type="button" class="btn s" style="width:100%;margin-top:1rem" onclick="loginWorker()">Entrar</button>
     </div>`;
     return;
@@ -305,10 +308,28 @@ function render() {
   app.innerHTML = body;
 }
 
-if (wk) {
+// Al abrir la página: si ya hay una sesión de trabajador guardada, entra directamente
+async function initWorker() {
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+      const name = await sessionWorkerName();
+      if (name) wk = name;
+      else await sb.auth.signOut();
+    }
+  } catch (e) {
+    dbErr = e.message || String(e);
+  }
+  checkingSession = false;
   render();
-  loadAll(true);
+  if (wk) loadAll(true);
 }
+
+sb.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT' && wk) { wk = null; reqs = []; plans = []; lastSnap = ''; render(); }
+});
+
+initWorker();
 setInterval(() => loadAll(false), 4000);
 </script>
 </body>

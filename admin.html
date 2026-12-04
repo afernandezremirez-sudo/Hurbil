@@ -52,7 +52,10 @@ if ('serviceWorker' in navigator) {
 }
 const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
-const sb = window.supabase.createClient(SB_URL, SB_KEY);
+// Sesión propia del panel (clave distinta a la app de clientes, para no cerrar la sesión del cliente en el mismo navegador)
+const sb = window.supabase.createClient(SB_URL, SB_KEY, {
+  auth: { storageKey: 'hurbil-admin-auth', persistSession: true, autoRefreshToken: true }
+});
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 const W = ['Aimar Fernandez', 'Ander Herrera', 'Eder Fernandez', 'Eidan Irastorza'];
 const CATS = ['Compañía', 'Tareas del hogar', 'Compras y recados', 'Paseo y acompañamiento', 'Móvil y trámites', 'Otro servicio'];
@@ -69,8 +72,13 @@ const esc = s => String(s ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': 
 const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
 const fd = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
-let unlocked = sessionStorage.getItem('hurbil_admin_ok') === '1';
+// El acceso ya no se guarda en una marca del navegador: depende de una sesión real de Supabase
+// y de que la cuenta esté apuntada como admin en staff_accounts (función is_admin).
+try { sessionStorage.removeItem('hurbil_admin_ok'); } catch (e) {}
+let unlocked = false;
+let checkingSession = true;
 let checkingLogin = false;
+let pollTimer = null;
 let tab = 'reqs';
 let reqs = [];
 let plans = [];
@@ -236,14 +244,20 @@ function renderSection(title, tone, items, renderFn, emptyText) {
 function render() {
   $('#hd').innerHTML = `<div class="hw">
     <div class="row"><img src="/Hurbil/logo.png" style="width:40px;height:40px;border-radius:10px"><div><b>Hurbil · Administración</b><br><small class="mut">Panel de control Bilbao</small></div></div>
-    ${unlocked ? `<div class="row"><button class="btn g" onclick="loadAll()">🔄 Actualizar</button><button class="btn g" onclick="sessionStorage.removeItem('hurbil_admin_ok');unlocked=false;render()">Salir</button></div>` : ''}
+    ${unlocked ? `<div class="row"><button class="btn g" onclick="loadAll()">🔄 Actualizar</button><button class="btn g" onclick="logoutAdmin()">Salir</button></div>` : ''}
   </div>`;
+
+  if (checkingSession) {
+    $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:2rem auto"><p class="mut" style="margin:0">Comprobando sesión…</p></div>`;
+    return;
+  }
 
   if (!unlocked) {
     $('#app').innerHTML = `<div class="card" style="max-width:420px;margin:2rem auto">
       <h2>🔒 Acceso Equipo Hurbil</h2>
-      <p class="mut">Introduce la clave de administración para gestionar solicitudes y planes confirmados.</p>
-      <input id="apw" type="password" style="width:100%" placeholder="Contraseña" onkeydown="if(event.key==='Enter')tryUnlock()">
+      <p class="mut">Entra con la cuenta de administración para gestionar solicitudes y planes confirmados.</p>
+      <input id="aem" type="email" autocomplete="username" style="width:100%" placeholder="Correo de administración">
+      <input id="apw" type="password" autocomplete="current-password" style="width:100%;margin-top:.6rem" placeholder="Contraseña" onkeydown="if(event.key==='Enter')tryUnlock()">
       <button id="btn-alogin" class="btn s" style="width:100%;margin-top:.8rem" onclick="tryUnlock()">Entrar al panel</button>
     </div>`;
     return;
@@ -328,33 +342,57 @@ function render() {
   $('#app').innerHTML = body;
 }
 
+function startPolling() {
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => loadAll(true), 5000);
+}
+
+function lockPanel() {
+  clearInterval(pollTimer);
+  pollTimer = null;
+  unlocked = false;
+  reqs = []; plans = []; users = []; dms = [];
+  selUserChat = null;
+  render();
+}
+
+// Pregunta a la base de datos si la sesión actual es de una cuenta admin
+async function sessionIsAdmin() {
+  const { data, error } = await sb.rpc('is_admin');
+  if (error) throw error;
+  return data === true;
+}
+
 async function tryUnlock() {
   if (checkingLogin) return;
-  const val = ($('#apw')?.value || '').trim();
-  if (!val) return;
+  const email = ($('#aem')?.value || '').trim();
+  const password = $('#apw')?.value || '';
+  if (!email || !password) { toast('Escribe el correo y la contraseña'); return; }
   const btn = $('#btn-alogin');
   checkingLogin = true;
   if (btn) { btn.disabled = true; btn.textContent = 'Comprobando...'; }
   try {
-    const { data: valid, error } = await sb.rpc('verify_staff_pin', {
-      p_role: 'admin',
-      p_pin: val
-    });
-    if (error) throw error;
-    if (valid === true) {
-      unlocked = true;
-      sessionStorage.setItem('hurbil_admin_ok', '1');
-      loadAll();
-      setInterval(() => loadAll(true), 5000);
-    } else {
-      toast('Contraseña incorrecta');
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { toast('Correo o contraseña incorrectos'); return; }
+    if (!(await sessionIsAdmin())) {
+      await sb.auth.signOut();
+      toast('Esta cuenta no tiene acceso de administración');
+      return;
     }
+    unlocked = true;
+    loadAll();
+    startPolling();
   } catch (e) {
     toast('Error de conexión: ' + (e.message || e));
   } finally {
     checkingLogin = false;
     if (btn) { btn.disabled = false; btn.textContent = 'Entrar al panel'; }
   }
+}
+
+async function logoutAdmin() {
+  try { await sb.auth.signOut(); } catch (e) {}
+  lockPanel();
 }
 
 async function setReqSt(id, st) {
@@ -419,8 +457,31 @@ async function sendTeamMsg() {
   loadAll();
 }
 
-render();
-if (unlocked) { loadAll(); setInterval(() => loadAll(true), 5000); }
+// Al abrir la página: si ya hay una sesión de admin guardada, entra directamente
+async function initAdmin() {
+  render();
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+      if (await sessionIsAdmin()) {
+        unlocked = true;
+      } else {
+        await sb.auth.signOut();
+      }
+    }
+  } catch (e) {
+    toast('Error de conexión: ' + (e.message || e));
+  }
+  checkingSession = false;
+  render();
+  if (unlocked) { loadAll(); startPolling(); }
+}
+
+sb.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT' && unlocked) lockPanel();
+});
+
+initAdmin();
 </script>
 </body>
 </html>
