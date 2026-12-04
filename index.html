@@ -903,7 +903,7 @@ const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}<
 function hdr() {
   const bn = (v, t, l) => `<button data-a="fs" data-v="${v}" aria-label="${l}">${t}</button>`;
   const notifOn = ('Notification' in window && Notification.permission === 'granted') && db.notif !== 0;
-  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v22</small></span></a>
+  return `<div class="hw"><a href="#" class="lg" data-a="go" data-v="home" aria-label="Hurbil">${LOGO}<span><b>Hurbil · Siempre cerca de ti</b><small>Bilbao · v23</small></span></a>
   <div class="ct"><span class="seg" role="group" aria-label="Idioma / Hizkuntza"><button data-a="lang" data-v="es" aria-pressed="${db.lang == 'es'}">ES</button><button data-a="lang" data-v="eu" aria-pressed="${db.lang == 'eu'}">EU</button></span>
   <span class="seg">${bn(-1, 'A-', _('Letra más pequeña', 'Letra txikiagoa'))}${bn(1, 'A+', _('Letra más grande', 'Letra handiagoa'))}</span>
   <button class="ib rd" data-a="hc" aria-pressed="${!!db.hc}" aria-label="${_('Alto contraste', 'Kontraste altua')}"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 2a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
@@ -1779,10 +1779,10 @@ document.addEventListener('click', async e => {
     // La tabla follows no tiene columna "id": se borra por quién sigue a quién
     if (rel) await sb.from('follows').delete().eq('follower_id', sbUid).eq('following_id', v);
     else { await sb.from('follows').insert({ follower_id: sbUid, following_id: v, status: 'pending' }); toast(_('Solicitado', 'Eskatuta')); }
-    await syncCloud(); return;
+    await syncCloud(); render(); return;
   }
-  if (a == 'facc' && sbUid) { await sb.from('follows').update({ status: 'accepted' }).eq('follower_id', v).eq('following_id', sbUid); toast(_('¡Ahora sois amigos!', 'Orain lagunak zarete!')); await syncCloud(); return; }
-  if (a == 'frej' && sbUid) { await sb.from('follows').delete().eq('follower_id', v).eq('following_id', sbUid); await syncCloud(); return; }
+  if (a == 'facc' && sbUid) { await sb.from('follows').update({ status: 'accepted' }).eq('follower_id', v).eq('following_id', sbUid); toast(_('¡Ahora sois amigos!', 'Orain lagunak zarete!')); await syncCloud(); render(); return; }
+  if (a == 'frej' && sbUid) { await sb.from('follows').delete().eq('follower_id', v).eq('following_id', sbUid); await syncCloud(); render(); return; }
   if (a == 'dm') {
     dmUser = v; md = 'chat'; mt = 'friends';
     if (sbUid && dmList.length) { lastSeenDm = Math.max(lastSeenDm, ...dmList.map(x => x.id || 0)); localStorage.setItem('hurbil_seen_dm', String(lastSeenDm)); }
@@ -2319,7 +2319,7 @@ document.addEventListener('click', async e => {
         const tmp = { id: Date.now(), sender_id: sbUid, receiver_id: TEAM_ID, text: t, created_at: new Date().toISOString() };
         dmList.push(tmp); render();
         await sb.from('direct_messages').insert({ sender_id: sbUid, receiver_id: TEAM_ID, text: t });
-        await syncCloud(); return;
+        await syncCloud(); render(); return;
       } else {
         db.team.push({ f: 'u', t });
       }
@@ -2328,7 +2328,7 @@ document.addEventListener('click', async e => {
         const tmp = { id: Date.now(), sender_id: sbUid, receiver_id: dmUser, text: t, created_at: new Date().toISOString() };
         dmList.push(tmp); render();
         await sb.from('direct_messages').insert({ sender_id: sbUid, receiver_id: dmUser, text: t });
-        await syncCloud(); return;
+        await syncCloud(); render(); return;
       }
     } else {
       const p = db.plans.find(x => String(x.id) == String(v.split('|')[1]));
