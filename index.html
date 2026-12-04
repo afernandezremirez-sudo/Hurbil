@@ -1002,12 +1002,23 @@ function help() {
   }
   if (w.s == 3) {
     const friends = acceptedFriends();
+    // 2 opciones principales: "Solo para mí" o "Con otras personas".
+    // Si eligen "Con otras personas", una segunda pregunta: invitar a amigos concretos o dejarlo abierto.
+    if (w.joinMode === 'open') w.joinMode = 'solo'; // opción antigua, ya no se ofrece
+    const withOthers = w.joinMode === 'friend' || w.joinMode === 'group_open';
     const joinModes = [
-      ['solo', '👤', _('Solo para mí', 'Niretzat bakarrik'), _('Servicio individual privado con tu acompañante Hurbil.', 'Banakako zerbitzu pribatua zure Hurbil laguntzailearekin.')],
-      ['open', '🌍', _('Solo, pero abierta a que alguien se una', 'Bakarrik, baina norbait batzeko irekia'), _('Se envía ya a Hurbil y aparece en Comunidad por si alguien se une antes de que Hurbil la acepte.', 'Hurbilera bidaltzen da eta Komunitatean agertzen da Hurbilek onartu aurretik norbait batzen bada.')],
-      ['group_open', '👥', _('Plan abierto para mis seguidores (máx. 2)', 'Plan irekia nire jarraitzaileentzat (geh. 2)'), _('Se publica en Comunidad y NO se envía a Hurbil hasta que se llene el cupo o tú cierres el grupo con quienes se apunten.', 'Komunitatean argitaratzen da eta EZ zaio Hurbileri bidaltzen kupoa bete arte edo zuk taldea itxi arte.')],
-      ['friend', '🤝', _('Elegir 1 o 2 seguidores en concreto', 'Aukeratu 1 edo 2 jarraitzaile zehatz'), _('Les envías invitación directa y NO se envía a Hurbil hasta que acepten.', 'Zuzeneko gonbidapena bidaltzen diezu eta EZ zaio Hurbileri bidaltzen onartu arte.')]
+      ['solo', '👤', _('Solo para mí', 'Niretzat bakarrik'), _('Tú y tu acompañante de Hurbil.', 'Zu eta zure Hurbil laguntzailea.'), w.joinMode === 'solo'],
+      [withOthers ? w.joinMode : 'friend', '👥', _('Con otras personas', 'Beste pertsona batzuekin'), _('Un plan juntos con 1 o 2 personas que sigues (16 €/h).', 'Plan bat elkarrekin jarraitzen dituzun 1 edo 2 pertsonarekin (16 €/h).'), withOthers]
     ];
+    const otherModes = [
+      ['friend', '🤝', _('Invito a amigos concretos', 'Lagun zehatzak gonbidatzen ditut'), _('Eliges a quién. Se envía a Hurbil cuando acepten.', 'Zuk aukeratzen duzu nor. Onartzen dutenean bidaltzen da Hurbilera.')],
+      ['group_open', '📣', _('Lo dejo abierto a mis seguidores', 'Nire jarraitzaileentzat irekita uzten dut'), _('Lo ven tus seguidores y pueden apuntarse.', 'Zure jarraitzaileek ikusten dute eta izena eman dezakete.')]
+    ];
+    const otherModesUi = withOthers
+      ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><label style="margin-top:0">${_('¿Cómo?', 'Nola?')}</label>`
+        + otherModes.map(om => `<div style="margin:.45rem 0"><button type="button" class="opt ${w.joinMode === om[0] ? 'on' : ''}" style="width:100%" data-a="wjoinmode" data-v="${om[0]}"><span class="ic">${om[1]}</span><div><div style="font-weight:800">${om[2]}</div><small class="mut" style="font-weight:600">${om[3]}</small></div></button></div>`).join('')
+        + `</div>`
+      : '';
 
     let subJoinUi = '';
     if (w.joinMode === 'group_open') {
@@ -1043,7 +1054,8 @@ function help() {
     h = head('3 · ' + _('¿Para quién, cómo y dónde?', 'Norentzat, nola eta non?'), _('¿Para quién, cómo y dónde?', 'Norentzat, nola eta non?'))
       + `<div class="row" style="margin:.6rem 0"><button type="button" class="opt ${w.who == 'me' ? 'on' : ''}" style="justify-content:center" data-a="wwho" data-v="me">🙋 ${_('Para mí', 'Niretzat')}</button><button type="button" class="opt ${w.who == 'fam' ? 'on' : ''}" style="justify-content:center" data-a="wwho" data-v="fam">👪 ${_('Para un familiar', 'Senide batentzat')}</button></div>`
       + `<label>${_('¿Cómo quieres realizar la solicitud?', 'Nola egin nahi duzu eskaera?')}</label>`
-      + joinModes.map(jm => `<div style="margin:.5rem 0"><button type="button" class="opt ${w.joinMode === jm[0] ? 'on' : ''}" style="width:100%" data-a="wjoinmode" data-v="${jm[0]}"><span class="ic">${jm[1]}</span><div><div style="font-weight:800;font-size:1.02rem">${jm[2]}</div><small class="mut" style="font-weight:600">${jm[3]}</small></div></button></div>`).join('')
+      + joinModes.map(jm => `<div style="margin:.5rem 0"><button type="button" class="opt ${jm[4] ? 'on' : ''}" style="width:100%" data-a="wjoinmode" data-v="${jm[0]}"><span class="ic">${jm[1]}</span><div><div style="font-weight:800;font-size:1.02rem">${jm[2]}</div><small class="mut" style="font-weight:600">${jm[3]}</small></div></button></div>`).join('')
+      + otherModesUi
       + subJoinUi
       + `<label for="rn">${_('Nombre', 'Izena')}</label><input id="rn" data-f="w.rName" value="${esc(w.rName)}">`
       + `<label for="ra">${_('Dirección', 'Helbidea')}</label><input id="ra" data-f="w.rAddr" value="${esc(w.rAddr)}" placeholder="${_('Calle, nº, barrio', 'Kalea, zk., auzoa')}">`
@@ -2071,15 +2083,15 @@ document.addEventListener('click', async e => {
     const R = db.reqs.find(x => String(x.id) === String(id));
     if (R && R.st === 'pending' && R.joinMode === 'open') {
       const sUid = String(sbUid);
-      R.int = [...new Set(R.int || [])];
-      if (R.int.includes(sUid)) {
-        R.int = R.int.filter(u => u !== sUid);
-        toast(_('Solicitud de unión retirada', 'Batzeko eskaera kenduta'));
-      } else {
-        R.int.push(sUid);
-        toast(_('¡Has pedido unirte a este servicio!', 'Zerbitzu honetara batzea eskatu duzu!'));
-      }
-      if (sb) await sb.from('requests').update({ data: R }).eq('id', R.id);
+      const join = !(R.int || []).map(String).includes(sUid);
+      // La solicitud es de otra persona: solo se cambia mi apunte, con una función de Supabase
+      const { error } = sb ? await sb.rpc('request_set_interest', { p_id: +R.id, p_join: join }) : { error: null };
+      if (error) { toast(_('No se ha podido guardar. Inténtalo de nuevo.', 'Ezin izan da gorde. Saiatu berriro.')); return; }
+      R.int = [...new Set(R.int || [])].filter(u => String(u) !== sUid);
+      if (join) R.int.push(sUid);
+      toast(join
+        ? _('¡Has pedido unirte a este servicio!', 'Zerbitzu honetara batzea eskatu duzu!')
+        : _('Solicitud de unión retirada', 'Batzeko eskaera kenduta'));
     }
   }
   if (a == 'raccept' && sbUid) {
@@ -2150,18 +2162,21 @@ document.addEventListener('click', async e => {
         return;
       }
       busyPlanIds.add(String(v));
+      // El plan es de otra persona: Supabase apunta mi respuesta (y pone los PIN si se envía a Hurbil)
+      const note = _('¡He aceptado la invitación al plan!', 'Planaren gonbidapena onartu dut!');
+      const { data: newSt, error } = sb
+        ? await sb.rpc('plan_answer_invite', { p_id: String(p.id), p_accept: true, p_note: note })
+        : { data: p.prop.st, error: null };
+      if (error) {
+        busyPlanIds.delete(String(v));
+        toast(_('No se ha podido guardar. Inténtalo de nuevo.', 'Ezin izan da gorde. Saiatu berriro.'));
+        return;
+      }
       p.accU = sbUid;
       p.accUs = [...new Set([...(p.accUs || []), String(sbUid)])];
       if (!p.m.includes(db.u.name)) p.m = [...p.m, db.u.name];
-      const needed = (p.invitedIds && p.invitedIds.length) ? p.invitedIds.length : 1;
-      if (p.accUs.length >= needed) {
-        const pins = p.pin ? { pin: p.pin, pinOut: p.pinOut } : genTwoPins(db.reqs, db.plans);
-        p.pin = pins.pin;
-        p.pinOut = pins.pinOut;
-        p.prop.st = 'sent';
-      }
-      p.c = [...(p.c || []), { n: db.u.name, t: _('¡He aceptado la invitación al plan!', 'Planaren gonbidapena onartu dut!') }];
-      if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
+      p.prop.st = newSt || p.prop.st;
+      p.c = [...(p.c || []), { n: db.u.name, t: note }];
       await sendAutoDm(p.ownerId, `✅ ${_('He aceptado tu invitación al plan:', 'Zure planaren gonbidapena onartu dut:')} ${planTitleText(p)}`);
       busyPlanIds.delete(String(v));
       toast(p.prop.st === 'sent'
@@ -2173,22 +2188,25 @@ document.addEventListener('click', async e => {
     const p = db.plans.find(x => String(x.id) == String(v));
     if (p && p.prop) {
       busyPlanIds.add(String(v));
-      p.invitedIds = (p.invitedIds || []).filter(uid => String(uid) !== String(sbUid));
-      p.m = (p.m || []).filter(name => name !== db.u.name);
-      if (Array.isArray(p.accUs) && p.accUs.length >= 1 && p.accUs.length >= p.invitedIds.length) {
-        const pins = p.pin ? { pin: p.pin, pinOut: p.pinOut } : genTwoPins(db.reqs, db.plans);
-        p.pin = pins.pin;
-        p.pinOut = pins.pinOut;
-        p.prop.st = 'sent';
-        p.c = [...(p.c || []), { n: db.u.name, t: _('No puedo asistir, pero el plan sigue adelante con los demás y se envía a Hurbil.', 'Ezin dut joan, baina planak aurrera jarraitzen du besteekin eta Hurbilera bidaltzen da.') }];
-      } else if (p.invitedIds.length === 0) {
-        p.prop.st = 'cancelled';
-        p.prop.by = db.u.name;
-        p.c = [...(p.c || []), { n: db.u.name, t: _('No puedo asistir en este momento.', 'Ezin dut une honetan joan.') }];
-      } else {
-        p.c = [...(p.c || []), { n: db.u.name, t: _('No puedo asistir en este momento.', 'Ezin dut une honetan joan.') }];
+      // El plan es de otra persona: Supabase apunta mi respuesta y decide cómo queda el plan
+      const restInv = (p.invitedIds || []).filter(uid => String(uid) !== String(sbUid));
+      const goesOn = Array.isArray(p.accUs) && p.accUs.length >= 1 && p.accUs.length >= restInv.length;
+      const note = goesOn
+        ? _('No puedo asistir, pero el plan sigue adelante con los demás y se envía a Hurbil.', 'Ezin dut joan, baina planak aurrera jarraitzen du besteekin eta Hurbilera bidaltzen da.')
+        : _('No puedo asistir en este momento.', 'Ezin dut une honetan joan.');
+      const { data: newSt, error } = sb
+        ? await sb.rpc('plan_answer_invite', { p_id: String(p.id), p_accept: false, p_note: note })
+        : { data: p.prop.st, error: null };
+      if (error) {
+        busyPlanIds.delete(String(v));
+        toast(_('No se ha podido guardar. Inténtalo de nuevo.', 'Ezin izan da gorde. Saiatu berriro.'));
+        return;
       }
-      if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
+      p.invitedIds = restInv;
+      p.m = (p.m || []).filter(name => name !== db.u.name);
+      p.prop.st = newSt || p.prop.st;
+      if (p.prop.st === 'cancelled') p.prop.by = db.u.name;
+      p.c = [...(p.c || []), { n: db.u.name, t: note }];
       busyPlanIds.delete(String(v));
       toast(_('Invitación rechazada', 'Gonbidapena baztertuta'));
     }
@@ -2202,20 +2220,17 @@ document.addEventListener('click', async e => {
       }
       const sUid = String(sbUid);
       busyPlanIds.add(String(v));
-      const set = new Set(p.int || []);
-      if (set.has(sUid)) {
-        set.delete(sUid);
-        p.int = [...set];
-        if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
-        busyPlanIds.delete(String(v));
-        toast(_('Solicitud retirada', 'Eskaera kenduta'));
-      } else {
-        set.add(sUid);
-        p.int = [...set];
-        if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
-        busyPlanIds.delete(String(v));
-        toast(_('Solicitud enviada al creador del plan', 'Eskaera planaren sortzaileari bidalita'));
-      }
+      const set = new Set((p.int || []).map(String));
+      const join = !set.has(sUid);
+      // El plan es de otra persona: solo se cambia mi "Me interesa", con una función de Supabase
+      const { error } = sb ? await sb.rpc('plan_set_interest', { p_id: String(p.id), p_join: join }) : { error: null };
+      busyPlanIds.delete(String(v));
+      if (error) { toast(_('No se ha podido guardar. Inténtalo de nuevo.', 'Ezin izan da gorde. Saiatu berriro.')); return; }
+      if (join) set.add(sUid); else set.delete(sUid);
+      p.int = [...set];
+      toast(join
+        ? _('Solicitud enviada al creador del plan', 'Eskaera planaren sortzaileari bidalita')
+        : _('Solicitud retirada', 'Eskaera kenduta'));
     }
   }
   if (a == 'paccept') {
