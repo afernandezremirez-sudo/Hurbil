@@ -290,10 +290,19 @@ db.stories = db.stories || [];
 db.reqs = Array.isArray(db.reqs) ? db.reqs : [];
 db.plans = Array.isArray(db.plans) ? db.plans : [];
 
-const markUserBusy = () => { userBusyUntil = Date.now() + 4000; };
+const markUserBusy = () => { userBusyUntil = Math.max(userBusyUntil, Date.now() + 4000); };
 document.addEventListener('pointerdown', markUserBusy, true);
 document.addEventListener('focusin', markUserBusy, true);
 document.addEventListener('input', markUserBusy, true);
+// Elegir una foto en el móvil (sobre todo en iPhone) tarda más de 4 s y el campo pierde el foco.
+// Si la app se redibuja mientras tanto, el campo se sustituye y la foto elegida se pierde.
+// Por eso, al abrir el selector de fotos, se pausa el redibujado hasta que se elige (máx. 2 min).
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('input[type="file"]')) userBusyUntil = Date.now() + 120000;
+}, true);
+['change', 'cancel'].forEach(evName => document.addEventListener(evName, e => {
+  if (e.target.matches && e.target.matches('input[type="file"]')) userBusyUntil = Date.now() + 4000;
+}, true));
 
 const isUserTyping = () => {
   if (Date.now() < userBusyUntil) return true;
