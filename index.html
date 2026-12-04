@@ -416,9 +416,25 @@ async function sendAutoDm(targetUid, textMsg) {
 async function syncCloud(fromTimer = false) {
   if (!sb || (fromTimer && isUserTyping()) || sendingReq) return;
   try {
-    const { data: allU, error: uErr } = await sb.from('profiles').select('*');
-    if (Array.isArray(allU)) usersList = allU;
     const { data: { session } } = await sb.auth.getSession();
+    // Perfiles: de los demás, solo la "ficha pública" (id, nombre, usuario, foto) con
+    // list_public_profiles(); el perfil completo (dirección, correo, familiares), solo el propio.
+    let allU = null, uErr = null;
+    if (session?.user) {
+      const [pubRes, ownRes] = await Promise.all([
+        sb.rpc('list_public_profiles'),
+        sb.from('profiles').select('*').eq('id', session.user.id)
+      ]);
+      uErr = pubRes.error || ownRes.error;
+      if (!uErr && Array.isArray(pubRes.data) && Array.isArray(ownRes.data)) {
+        const mine = ownRes.data[0];
+        allU = pubRes.data.filter(u => !mine || String(u.id) !== String(mine.id));
+        if (mine) allU.push(mine);
+      }
+    } else {
+      usersList = [];
+    }
+    if (Array.isArray(allU)) usersList = allU;
     if (session?.user) {
       sbUid = session.user.id;
       const p = usersList.find(x => String(x.id) === String(sbUid));
