@@ -54,7 +54,7 @@ const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 // Auto-actualizar: si la página publicada tiene un número APP_V mayor, recarga con la nueva.
 // Sube APP_V cada vez que publiques un cambio en este archivo.
-const APP_V = 1;
+const APP_V = 2;
 async function checkAppUpdate() {
   try {
     if (isTyping()) return;
@@ -116,10 +116,10 @@ function priceProblems(x, kind) {
     }
     if (tot > 0.01) out.push(`Usa bono, pero pone que paga ${fmt(tot)}.`);
   } else if (x.bono) {
-    const base = { 5: 97.5, 12: 216 }[+x.hTot];
-    // Si al comprar el bono ya pidió más horas de las que trae, las de más se cobran a 19,50 / 18 €/h
-    const ok = base && base + Math.max(0, sesHours(x.ses) - +x.hTot) * (+x.hTot === 5 ? 19.5 : 18);
-    if (!base) out.push(`Bono de ${x.hTot} h: solo existen de 5 h y de 12 h.`);
+    // Bono de 5 a 11 h: 97,50 € las 5 primeras + 21 € cada hora extra. Plan mensual: 12 h = 216 €.
+    const hT = +x.hTot;
+    const ok = hT === 12 ? 216 : (hT >= 5 && hT <= 11 && hT === Math.floor(hT)) ? 97.5 + (hT - 5) * 21 : 0;
+    if (!ok) out.push(`Bono de ${x.hTot} h: solo existen de 5 a 11 h y el plan de 12 h.`);
     else if (!near(paid, ok)) out.push(`Este bono de ${x.hTot} h cuesta ${fmt(ok)}, pero pone ${fmt(paid)}.`);
   } else {
     const h = kind === 'plan' ? (sesHours(x.ses) || +x.h || 1) : (sesHours(x.ses) || 1);
