@@ -54,7 +54,7 @@ const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 // Auto-actualizar: si la página publicada tiene un número APP_V mayor, recarga con la nueva.
 // Sube APP_V cada vez que publiques un cambio en este archivo.
-const APP_V = 2;
+const APP_V = 3;
 async function checkAppUpdate() {
   try {
     if (isTyping()) return;
@@ -97,9 +97,27 @@ const fmt = n => Number(n || 0).toFixed(2).replace('.', ',') + ' €';
 const sesHours = a => (Array.isArray(a) ? a : []).reduce((s, x) => s + (+x.h || 0), 0);
 const near = (a, b) => Math.abs((+a || 0) - (+b || 0)) < 0.02;
 function bonoUsedH(bonoId) {
-  const live = x => String(x.fromBonoId || '') === String(bonoId) && !['rejected', 'cancelled'].includes(x.st || x.prop?.st);
+  const live = x => String(x.fromBonoId || '') === String(bonoId) && !['rejected', 'cancelled', 'missed', 'expired'].includes(x.st || x.prop?.st);
   return reqs.filter(live).reduce((s, r) => s + sesHours(r.ses), 0)
     + plans.filter(live).reduce((s, p) => s + (sesHours(p.ses) || +p.h || 0), 0);
+}
+const sesEnd = ses => { let m = 0; (Array.isArray(ses) ? ses : []).forEach(x => { const t = new Date(x.d + 'T' + x.t).getTime(); if (!isNaN(t)) m = Math.max(m, t + Math.max(1, +x.h || 1) * 36e5); }); return m; };
+const HOUR3 = 3 * 36e5;
+// Estado "de verdad": una solicitud pendiente cuya hora ya pasó está caducada; una aceptada que nadie fichó, sin confirmar
+function effReqSt(r) {
+  const st = r.st || 'pending';
+  const e = r.bono ? 0 : sesEnd(r.ses);
+  if (st === 'pending' && e && e < Date.now()) return 'expired';
+  if ((st === 'accepted' || st === 'assigned') && e && e + HOUR3 < Date.now()) return 'unconfirmed';
+  return st;
+}
+function effPlanSt(p) {
+  let st = p.prop?.st || 'sent';
+  if ((st === 'accepted' || st === 'assigned') && (p.wSt === 'ongoing' || p.wSt === 'done')) st = p.wSt;
+  const e = sesEnd(p.ses && p.ses.length ? p.ses : (p.prop && p.prop.d ? [{ d: p.prop.d, t: p.prop.t, h: p.h || 1 }] : []));
+  if (st === 'sent' && e && e < Date.now()) return 'expired';
+  if ((st === 'accepted' || st === 'assigned') && e && e + HOUR3 < Date.now()) return 'unconfirmed';
+  return st;
 }
 function priceProblems(x, kind) {
   const out = [];
@@ -213,10 +231,18 @@ async function loadAll(fromTimer = false) {
 }
 
 function renderReqCard(r) {
-  const st = r.st || 'pending';
+  const st = effReqSt(r);
   const isAcceptedAndAssigned = (st === 'assigned') || (st === 'accepted' && !!(r.w || '').trim());
-  const tone = (isAcceptedAndAssigned || ['ongoing', 'done'].includes(st)) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
-  const stTxt = st === 'pending'
+  const tone = (isAcceptedAndAssigned || ['ongoing', 'done'].includes(st)) ? 'ok' : ['rejected', 'cancelled', 'missed', 'expired'].includes(st) ? 'no' : 'wait';
+  const stTxt = st === 'expired'
+    ? '⌛ Caducada (pasó la hora sin aceptarse)'
+    : st === 'cancelled'
+    ? '✕ Cancelada por el cliente'
+    : st === 'missed'
+    ? '⌛ No realizada'
+    : st === 'unconfirmed'
+    ? '⚠️ Sin fichar: pasó la hora y nadie ha fichado'
+    : st === 'pending'
     ? 'Pendiente de aceptar'
     : (st === 'accepted' && !(r.w || '').trim())
     ? 'Aceptada · Falta asignar acompañante'
@@ -239,7 +265,7 @@ function renderReqCard(r) {
   let actions = '';
   if (st === 'pending') {
     actions = `<div class="row" style="margin-top:.6rem">
-      <button class="btn s" onclick="setReqSt('${r.id}','accepted')">✓ Aceptar solicitud</button>
+      <button class="btn s" onclick="setReqSt('${r.id}','accepted')">✓ ${r.bono ? 'Aceptar (cobro confirmado)' : 'Aceptar solicitud'}</button>
       <button class="btn r" onclick="setReqSt('${r.id}','rejected')">✕ Rechazar</button>
     </div>`;
   } else if (st === 'accepted' || st === 'assigned') {
@@ -248,13 +274,21 @@ function renderReqCard(r) {
       <button class="btn" onclick="assignReqWorker('${r.id}')">👤 ${isAcceptedAndAssigned ? 'Cambiar acompañante' : 'Asignar acompañante'}</button>
     </div>
     ${!isAcceptedAndAssigned ? `<p class="mut" style="font-size:.86rem;margin:.4rem 0 0">Asigna un acompañante para pasar a <b>Organizado</b> (el trabajador fichará con PIN en su app al llegar).</p>` : `<p class="mut" style="font-size:.86rem;margin:.4rem 0 0">✓ Listo · El acompañante (${esc(r.w)}) fichará entrada y salida desde <b>trabajadores.html</b>.</p>`}`;
+  } else if (st === 'unconfirmed') {
+    actions = `<div class="row" style="margin-top:.6rem">
+      <button class="btn s" onclick="closeReq('${r.id}','done')">✓ Marcar como realizada</button>
+      <button class="btn r" onclick="closeReq('${r.id}','missed')">✕ No se realizó</button>
+    </div><p class="mut" style="font-size:.86rem;margin:.4rem 0 0">El acompañante no fichó. Comprueba con él o con el cliente qué pasó.</p>`;
   }
+  const allNames = [r.cli, ...(Array.isArray(r.companions) && r.companions.length ? r.companions.map(c => c.name) : (r.companionName ? [r.companionName] : []))].filter(Boolean);
+  const totalAll = (r.joinMode === 'shared' || allNames.length > 1) ? `<p class="mut" style="font-size:.9rem">👥 Total del servicio (todas las personas): <b>${fmt(sesHours(r.ses) * 16 * Math.max(1, allNames.length))}</b> · ${allNames.length} × ${fmt(sesHours(r.ses) * 16)}</p>` : '';
 
   return `<article class="card">
     <div class="row"><h3 class="grow">${esc(svcName(r))}</h3><span class="bd ${tone}">${stTxt}</span></div>
     <p>👤 <b>${esc(r.cli || 'Cliente')}</b> · 📞 ${esc(r.phone || '')} · 📍 ${esc(r.addr || '')}</p>
     <p>📅 ${esc(sesTxt || 'Bono sin citas aún')} · <b>${fmt(r.tot)}</b> (${esc(r.pay || '')})</p>
     ${priceWarn(r, 'req')}
+    ${totalAll}
     ${compNames ? `<p>🤝 <b>Compartida con:</b> ${esc(compNames)}</p>` : ''}
     ${r.rDo ? `<p class="mut">📝 ${esc(r.rDo)}</p>` : ''}
     ${r.pin ? `<p class="mut" style="font-size:.88rem">🔑 PIN Entrada: <b>${esc(r.pin)}</b> · PIN Salida: <b>${esc(r.pinOut || '-')}</b> ${r.startedAt ? `· Inicio: ${esc(r.startedAt)}` : ''} ${r.endedAt ? `· Fin: ${esc(r.endedAt)}` : ''}</p>` : ''}
@@ -263,11 +297,19 @@ function renderReqCard(r) {
 }
 
 function renderPlanCard(p) {
-  const st = p.prop?.st || 'sent';
+  const st = effPlanSt(p);
   const wAssigned = planWorker(p);
   const isAcceptedAndAssigned = (st === 'assigned') || (st === 'accepted' && !!wAssigned.trim());
-  const tone = (isAcceptedAndAssigned || ['ongoing', 'done'].includes(st)) ? 'ok' : st === 'rejected' ? 'no' : 'wait';
-  const stTxt = st === 'sent'
+  const tone = (isAcceptedAndAssigned || ['ongoing', 'done'].includes(st)) ? 'ok' : ['rejected', 'cancelled', 'missed', 'expired'].includes(st) ? 'no' : 'wait';
+  const stTxt = st === 'expired'
+    ? '⌛ Caducado (pasó la hora sin aceptarse)'
+    : st === 'cancelled'
+    ? '✕ Cancelado por el cliente'
+    : st === 'missed'
+    ? '⌛ No realizado'
+    : st === 'unconfirmed'
+    ? '⚠️ Sin fichar: pasó la hora y nadie ha fichado'
+    : st === 'sent'
     ? 'Grupo cerrado · Pendiente de aceptar'
     : (st === 'accepted' && !wAssigned.trim())
     ? 'Aceptado · Falta asignar acompañante'
@@ -294,6 +336,11 @@ function renderPlanCard(p) {
       <button class="btn" onclick="assignPlanWorker('${p.id}')">👤 ${isAcceptedAndAssigned ? 'Cambiar acompañante' : 'Asignar acompañante'}</button>
     </div>
     ${!isAcceptedAndAssigned ? `<p class="mut" style="font-size:.86rem;margin:.4rem 0 0">Asigna un acompañante para pasar a <b>Organizado</b> (el trabajador fichará con PIN en su app al llegar).</p>` : `<p class="mut" style="font-size:.86rem;margin:.4rem 0 0">✓ Listo · El acompañante (${esc(wAssigned)}) fichará entrada y salida desde <b>trabajadores.html</b>.</p>`}`;
+  } else if (st === 'unconfirmed') {
+    actions = `<div class="row" style="margin-top:.6rem">
+      <button class="btn s" onclick="closePlan('${p.id}','done')">✓ Marcar como realizado</button>
+      <button class="btn r" onclick="closePlan('${p.id}','missed')">✕ No se realizó</button>
+    </div><p class="mut" style="font-size:.86rem;margin:.4rem 0 0">El acompañante no fichó. Comprueba con él o con el grupo qué pasó.</p>`;
   }
 
   return `<article class="card">
@@ -334,9 +381,9 @@ function render() {
   }
 
   const readyPlans = plans.filter(p => {
-    const st = p.prop?.st || 'draft';
+    const st = effPlanSt(p);
     const joined = Math.max(0, (p.m ? p.m.length - 1 : 0));
-    return ['sent', 'accepted', 'assigned', 'ongoing', 'done', 'rejected'].includes(st) && joined >= 1;
+    return ['sent', 'accepted', 'assigned', 'ongoing', 'done', 'rejected', 'cancelled', 'missed', 'expired', 'unconfirmed'].includes(st) && joined >= 1;
   });
   const waitingPlans = plans.filter(p => {
     const st = p.prop?.st || 'draft';
@@ -345,28 +392,32 @@ function render() {
   });
 
   const reqPendiente = reqs.filter(r => {
-    const st = r.st || 'pending';
+    const st = effReqSt(r);
     return st === 'pending' || (st === 'accepted' && !(r.w || '').trim());
   });
   const reqOrganizado = reqs.filter(r => {
-    const st = r.st || 'pending';
+    const st = effReqSt(r);
     return st === 'assigned' || (st === 'accepted' && !!(r.w || '').trim());
   });
+  const reqSinFichar = reqs.filter(r => effReqSt(r) === 'unconfirmed');
   const reqEnCurso = reqs.filter(r => r.st === 'ongoing');
   const reqFinalizados = reqs.filter(r => r.st === 'done');
   const reqRechazados = reqs.filter(r => r.st === 'rejected');
+  const reqCaducados = reqs.filter(r => ['expired', 'cancelled', 'missed'].includes(effReqSt(r)));
 
   const planPendiente = readyPlans.filter(p => {
-    const st = p.prop?.st || 'sent';
+    const st = effPlanSt(p);
     return st === 'sent' || (st === 'accepted' && !planWorker(p).trim());
   });
   const planOrganizado = readyPlans.filter(p => {
-    const st = p.prop?.st || 'sent';
+    const st = effPlanSt(p);
     return st === 'assigned' || (st === 'accepted' && !!planWorker(p).trim());
   });
-  const planEnCurso = readyPlans.filter(p => (p.prop?.st || '') === 'ongoing');
-  const planFinalizados = readyPlans.filter(p => (p.prop?.st || '') === 'done');
-  const planRechazados = readyPlans.filter(p => (p.prop?.st || '') === 'rejected');
+  const planSinFichar = readyPlans.filter(p => effPlanSt(p) === 'unconfirmed');
+  const planEnCurso = readyPlans.filter(p => effPlanSt(p) === 'ongoing');
+  const planFinalizados = readyPlans.filter(p => effPlanSt(p) === 'done');
+  const planRechazados = readyPlans.filter(p => effPlanSt(p) === 'rejected');
+  const planCaducados = readyPlans.filter(p => ['expired', 'cancelled', 'missed'].includes(effPlanSt(p)));
 
   let body = `<div class="tabs">
     <button class="btn ${tab === 'reqs' ? '' : 'g'}" onclick="tab='reqs';render()">📋 Solicitudes (${reqs.length}) ${reqPendiente.length ? `· ${reqPendiente.length} pend.` : ''}</button>
@@ -376,19 +427,23 @@ function render() {
 
   if (tab === 'reqs') {
     body += renderSection('⏳ Pendiente (sin aceptar o falta asignar)', 'wait', reqPendiente, renderReqCard, 'No hay solicitudes pendientes.');
+    body += renderSection('⚠️ Sin fichar (pasó la hora)', 'no', reqSinFichar, renderReqCard, 'No hay servicios sin fichar.');
     body += renderSection('✅ Organizado (aceptado y asignado)', 'ok', reqOrganizado, renderReqCard, 'No hay solicitudes organizadas.');
     body += renderSection('▶️ En curso', 'ok', reqEnCurso, renderReqCard, 'No hay servicios en curso ahora mismo.');
     body += renderSection('🏁 Finalizados', '', reqFinalizados, renderReqCard, 'No hay solicitudes finalizadas.');
     body += renderSection('✕ Rechazados', 'no', reqRechazados, renderReqCard, 'No hay solicitudes rechazadas.');
+    body += renderSection('⌛ Caducadas, canceladas y no realizadas', 'no', reqCaducados, renderReqCard, 'Ninguna.');
   }
 
   if (tab === 'plans') {
     body += `<div class="card" style="background:var(--sb)"><p style="margin:0"><b>ℹ️ Regla de planes compartidos:</b> Aquí se gestionan los planes cuyo grupo ya está cerrado (<b>sent</b>) con al menos 2 personas confirmadas. Los planes que siguen esperando seguidores en Comunidad aparecen abajo como informativos.</p></div>`;
     body += renderSection('⏳ Pendiente (sin aceptar o falta asignar)', 'wait', planPendiente, renderPlanCard, 'No hay planes pendientes.');
+    body += renderSection('⚠️ Sin fichar (pasó la hora)', 'no', planSinFichar, renderPlanCard, 'No hay planes sin fichar.');
     body += renderSection('✅ Organizado (aceptado y asignado)', 'ok', planOrganizado, renderPlanCard, 'No hay planes organizados.');
     body += renderSection('▶️ En curso', 'ok', planEnCurso, renderPlanCard, 'No hay planes en curso ahora mismo.');
     body += renderSection('🏁 Finalizados', '', planFinalizados, renderPlanCard, 'No hay planes finalizados.');
     body += renderSection('✕ Rechazados', 'no', planRechazados, renderPlanCard, 'No hay planes rechazados.');
+    body += renderSection('⌛ Caducados, cancelados y no realizados', 'no', planCaducados, renderPlanCard, 'Ninguno.');
 
     if (waitingPlans.length) {
       body += `<details class="card" style="margin-top:1.2rem"><summary><b>⏳ Planes aún esperando seguidores en Comunidad (${waitingPlans.length} · bloqueados hasta que cierren grupo)</b></summary>${waitingPlans.map(p => `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${esc(planTitle(p))}</b> · ${(p.m || []).join(' + ')} · <span class="mut">${esc(planWhen(p))}</span></div>`).join('')}</details>`;
@@ -468,24 +523,33 @@ async function logoutAdmin() {
 async function setReqSt(id, st) {
   const r = reqs.find(x => String(x.id) === String(id));
   if (!r) return;
-  if (st === 'accepted' && (!r.pin || !r.pinOut)) {
-    const pins = genPins();
-    r.pin = pins.pin;
-    r.pinOut = pins.pinOut;
-  }
-  r.st = st;
-  await sb.from('requests').update({ data: r }).eq('id', r.id);
+  if (st === 'accepted' && effReqSt(r) === 'expired') { toast('Esta solicitud ya caducó: la hora pasó.'); return; }
+  const patch = { st };
+  if (st === 'accepted' && (!r.pin || !r.pinOut)) { const pins = genPins(); patch.pin = pins.pin; patch.pinOut = pins.pinOut; }
+  const { error } = await sb.rpc('admin_patch_request', { p_id: +r.id, p_patch: patch });
+  if (error) { toast('No se pudo guardar: ' + error.message); return; }
   toast(st === 'accepted' ? 'Solicitud aceptada (asigna acompañante para organizarla)' : 'Solicitud rechazada');
+  loadAll();
+}
+
+async function closeReq(id, st) {
+  const r = reqs.find(x => String(x.id) === String(id));
+  if (!r || !['done', 'missed'].includes(st)) return;
+  const patch = { st };
+  if (st === 'done') patch.doneAt = Date.now();
+  const { error } = await sb.rpc('admin_patch_request', { p_id: +r.id, p_patch: patch });
+  if (error) { toast('No se pudo guardar: ' + error.message); return; }
+  toast(st === 'done' ? 'Marcada como realizada' : 'Marcada como no realizada');
   loadAll();
 }
 
 async function assignReqWorker(id) {
   const r = reqs.find(x => String(x.id) === String(id));
   if (!r) return;
-  r.w = workerSel[r.id] || r.w || W[0];
-  r.st = 'assigned';
-  await sb.from('requests').update({ data: r }).eq('id', r.id);
-  toast('Organizado · Acompañante asignado: ' + r.w);
+  const w = workerSel[r.id] || r.w || W[0];
+  const { error } = await sb.rpc('admin_patch_request', { p_id: +r.id, p_patch: { w, st: 'assigned' } });
+  if (error) { toast('No se pudo guardar: ' + error.message); return; }
+  toast('Organizado · Acompañante asignado: ' + w);
   loadAll();
 }
 
@@ -497,14 +561,23 @@ async function setPlanSt(id, st) {
     toast('No se puede aceptar un plan cuyo grupo aún no se ha cerrado.');
     return;
   }
-  if (st === 'accepted' && (!p.pin || !p.pinOut)) {
-    const pins = genPins();
-    p.pin = pins.pin;
-    p.pinOut = pins.pinOut;
-  }
-  p.prop = { ...(p.prop || {}), st };
-  await sb.from('plans').upsert({ id: String(p.id), data: p });
+  if (st === 'accepted' && effPlanSt(p) === 'expired') { toast('Este plan ya caducó: la hora pasó.'); return; }
+  const patch = { prop: { st } };
+  if (st === 'accepted' && (!p.pin || !p.pinOut)) { const pins = genPins(); patch.pin = pins.pin; patch.pinOut = pins.pinOut; }
+  const { error } = await sb.rpc('admin_patch_plan', { p_id: String(p.id), p_patch: patch });
+  if (error) { toast('No se pudo guardar: ' + error.message); return; }
   toast(st === 'accepted' ? 'Plan conjunto aceptado (asigna acompañante para organizarlo)' : 'Plan rechazado');
+  loadAll();
+}
+
+async function closePlan(id, st) {
+  const p = plans.find(x => String(x.id) === String(id));
+  if (!p || !['done', 'missed'].includes(st)) return;
+  const patch = { prop: { st } };
+  if (st === 'done') patch.doneAt = Date.now();
+  const { error } = await sb.rpc('admin_patch_plan', { p_id: String(p.id), p_patch: patch });
+  if (error) { toast('No se pudo guardar: ' + error.message); return; }
+  toast(st === 'done' ? 'Plan marcado como realizado' : 'Plan marcado como no realizado');
   loadAll();
 }
 
@@ -512,9 +585,8 @@ async function assignPlanWorker(id) {
   const p = plans.find(x => String(x.id) === String(id));
   if (!p) return;
   const wName = workerSel['p_' + p.id] || planWorker(p) || W[0];
-  p.wWorker = wName;
-  p.prop = { ...(p.prop || {}), st: 'assigned', w: wName };
-  await sb.from('plans').upsert({ id: String(p.id), data: p });
+  const { error } = await sb.rpc('admin_patch_plan', { p_id: String(p.id), p_patch: { wWorker: wName, prop: { st: 'assigned', w: wName } } });
+  if (error) { toast('No se pudo guardar: ' + error.message); return; }
   toast('Organizado · Acompañante asignado al plan: ' + wName);
   loadAll();
 }

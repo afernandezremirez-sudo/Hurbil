@@ -228,10 +228,17 @@ const isPlanExpired = p => {
   return sesArr.some(s => !isSlotValid(s.d, s.t));
 };
 
+const planSes = p => (Array.isArray(p.ses) && p.ses.length) ? p.ses : (p.prop && p.prop.d && p.prop.t ? [{ d: p.prop.d, t: p.prop.t, h: p.h || 1 }] : []);
+const sesEndTs = ses => { let m = 0; (Array.isArray(ses) ? ses : []).forEach(x => { const st = parseLocalTs(x.d, x.t); if (!isNaN(st)) m = Math.max(m, st + Math.max(1, +x.h || 1) * 36e5); }); return m; };
 const effectivePlanSt = p => {
   if (!p || !p.prop) return 'draft';
-  const raw = p.prop.st || 'draft';
-  if (raw === 'cancelled' || raw === 'rejected' || raw === 'expired') return raw;
+  let raw = p.prop.st || 'draft';
+  // Planes ya terminados antes de que el servidor copiara el fichaje en prop.st
+  if ((raw === 'accepted' || raw === 'assigned') && (p.wSt === 'ongoing' || p.wSt === 'done')) raw = p.wSt;
+  if (['cancelled', 'rejected', 'expired', 'missed', 'ongoing', 'done'].includes(raw)) return raw;
+  const endTs = sesEndTs(planSes(p));
+  // Enviado a Hurbil pero la hora pasó sin que se aceptara: no se realizó
+  if (raw === 'sent' && endTs && endTs < Date.now()) return 'missed';
   if (isPlanExpired(p)) return 'expired';
   const joinedCount = Math.max(0, (Array.isArray(p.m) ? p.m.length - 1 : 0));
   if (joinedCount === 0) {
@@ -242,6 +249,8 @@ const effectivePlanSt = p => {
     const accCount = Array.isArray(p.accUs) ? p.accUs.length : (p.accU ? 1 : 0);
     if (accCount < needed && raw === 'draft') return 'draft';
   }
+  // Aceptado o asignado, pero pasaron más de 3 horas del final sin fichaje: Hurbil lo está comprobando
+  if ((raw === 'accepted' || raw === 'assigned') && endTs && endTs + 3 * 36e5 < Date.now()) return 'unconfirmed';
   return raw;
 };
 
@@ -259,13 +268,13 @@ const findSessionConflict = (dStr, tStr, hNum, extraSesList = []) => {
   };
   if (extraSesList.some(overlaps)) return 'plan_dup';
   if (typeof myReqs === 'function') {
-    const activeMyReqs = myReqs().filter(r => r.st !== 'rejected' && r.st !== 'done');
+    const activeMyReqs = myReqs().filter(r => reqCounts(r) && r.st !== 'done');
     for (const r of activeMyReqs) {
       if ((r.ses || []).some(overlaps)) return 'req_dup';
     }
   }
   if (typeof myJointPlans === 'function') {
-    const activePlans = myJointPlans().filter(p => !['cancelled', 'rejected', 'expired'].includes(effectivePlanSt(p)));
+    const activePlans = myJointPlans().filter(p => !['cancelled', 'rejected', 'expired', 'missed'].includes(effectivePlanSt(p)));
     for (const p of activePlans) {
       const pSes = Array.isArray(p.ses) && p.ses.length ? p.ses : (p.prop?.d && p.prop?.t ? [{ d: p.prop.d, t: p.prop.t, h: p.h || 1 }] : []);
       if (pSes.some(overlaps)) return 'req_dup';
@@ -292,7 +301,7 @@ const sb = window.supabase ? window.supabase.createClient(SB_URL, SB_KEY) : null
 const TEAM_ID = '00000000-0000-0000-0000-000000000001';
 
 // Versión de la app (sale arriba: "Bilbao · vNN"). Súbela en cada cambio que se publique.
-const APP_V = 29;
+const APP_V = 30;
 // Auto-actualizar: el iPhone (y la app instalada) guardan la página vieja. Al abrir la app,
 // al volver a ella y cada 5 minutos, se mira si en internet hay una versión más nueva;
 // si la hay, se recarga con una dirección nueva (?v=NN) para saltarse la copia guardada.
@@ -548,6 +557,14 @@ async function syncCloud(fromTimer = false) {
       db.u.on = 0;
     }
 
+    // Lo que el usuario ha ocultado se guarda en Supabase (así sale igual en todos sus dispositivos)
+    if (session?.user) {
+      const { data: hid, error: hidErr } = await sb.from('hidden_items').select('kind,item_id');
+      if (!hidErr && Array.isArray(hid)) {
+        db.delReqs = [...new Set([...(db.delReqs || []), ...hid.filter(x => x.kind === 'request').map(x => String(x.item_id))])];
+        db.delPlans = [...new Set([...(db.delPlans || []), ...hid.filter(x => x.kind === 'plan').map(x => String(x.item_id))])];
+      }
+    }
     // Solicitudes y planes: solo con sesión iniciada (sin sesión, Supabase no deja verlos: error 401)
     const { data: rList, error: rErr } = session?.user
       ? await sb.from('requests').select('*').order('id', { ascending: false })
@@ -594,6 +611,25 @@ async function syncCloud(fromTimer = false) {
         if (Array.isArray(item.int)) item.int = [...new Set(item.int)];
         return item;
       }).filter(p => !db.delPlans.includes(String(p.id)));
+      // Avisos cuando Hurbil acepta, asigna, rechaza o termina un plan
+      if (sbUid) {
+        let savedPS = {};
+        try { savedPS = JSON.parse(localStorage.getItem('hurbil_plan_states') || '{}'); } catch (e) {}
+        const nextPS = {};
+        mapped.filter(p => p.prop && (String(p.ownerId) === String(sbUid) || (p.accUs || []).map(String).includes(String(sbUid)))).forEach(p => {
+          const k = String(p.id), cur = p.prop.st;
+          nextPS[k] = cur;
+          if (savedPS[k] && savedPS[k] !== cur) {
+            const t = planTitleText(p);
+            if (cur === 'accepted') notifyUser(_('¡Plan aceptado!', 'Plana onartuta!'), t, '/Hurbil/#reqs');
+            else if (cur === 'assigned') notifyUser(_('Acompañante asignado al plan', 'Laguntzailea esleituta planari'), planWorkerName(p), '/Hurbil/#reqs');
+            else if (cur === 'rejected') notifyUser(_('Plan rechazado', 'Plana baztertuta'), t, '/Hurbil/#reqs');
+            else if (cur === 'ongoing') notifyUser(_('¡Plan iniciado!', 'Plana hasi da!'), t, '/Hurbil/#reqs');
+            else if (cur === 'done') notifyUser(_('Plan finalizado', 'Plana amaitu da'), t, '/Hurbil/#reqs');
+          }
+        });
+        try { localStorage.setItem('hurbil_plan_states', JSON.stringify(nextPS)); } catch (e) {}
+      }
       db.plans = mapped;
     }
 
@@ -620,7 +656,11 @@ const ST = {
   rejected: ['✕ Rechazada por Hurbil', '✕ Hurbilek baztertua'],
   assigned: ['👤 Aceptada · Acompañante asignado', '👤 Onartua · Laguntzailea esleituta'],
   ongoing: ['🟢 En curso ahora', '🟢 Orain abian'],
-  done: ['🏁 Completada', '🏁 Osatuta']
+  done: ['🏁 Completada', '🏁 Osatuta'],
+  cancelled: ['✕ Cancelada', '✕ Bertan behera utzita'],
+  expired: ['⌛ Caducada: pasó la hora sin que Hurbil la aceptara', '⌛ Iraungita: ordua igaro da Hurbilek onartu gabe'],
+  missed: ['⌛ No realizada', '⌛ Ez da egin'],
+  unconfirmed: ['⏳ Hurbil está comprobando cómo fue', '⏳ Hurbil nolakoa izan zen egiaztatzen ari da']
 };
 const C = [
   ['🤝', ['Compañía', 'Konpainia'], [['Charlar', 'Berriketan aritu'], ['Jugar a las cartas', 'Kartetan jolastu'], ['Leer juntos', 'Elkarrekin irakurri'], ['Ver una película', 'Pelikula bat ikusi']], ['charlar, jugar a las cartas, leer juntos', 'berriketan aritu, kartetan jolastu, elkarrekin irakurri']],
@@ -713,10 +753,10 @@ const bonoUsedHours = bonoReq => {
   const bid = String(bonoReq.id);
   const direct = sesH(bonoReq.ses);
   const fromChildReqs = myReqs()
-    .filter(r => String(r.fromBonoId) === bid && r.st !== 'rejected')
+    .filter(r => String(r.fromBonoId) === bid && reqCounts(r))
     .reduce((s, r) => s + sesH(r.ses), 0);
   const fromChildPlans = myJointPlans()
-    .filter(p => String(p.fromBonoId) === bid && !['cancelled', 'rejected', 'expired'].includes(effectivePlanSt(p)))
+    .filter(p => String(p.fromBonoId) === bid && !['cancelled', 'rejected', 'expired', 'missed'].includes(effectivePlanSt(p)))
     .reduce((s, p) => s + (+p.h || 0), 0);
   return direct + fromChildReqs + fromChildPlans;
 };
@@ -725,10 +765,10 @@ const bonoExtraSavings = bonoReq => {
   if (!bonoReq) return 0;
   const bid = String(bonoReq.id);
   const sharedChildReqsH = myReqs()
-    .filter(r => String(r.fromBonoId) === bid && r.st !== 'rejected' && (r.joinMode === 'shared' || (r.joinMode === 'open' && Array.isArray(r.companions) && r.companions.length > 0)))
+    .filter(r => String(r.fromBonoId) === bid && r.st === 'done' && (r.joinMode === 'shared' || (r.joinMode === 'open' && Array.isArray(r.companions) && r.companions.length > 0)))
     .reduce((s, r) => s + sesH(r.ses), 0);
   const sharedChildPlansH = myJointPlans()
-    .filter(p => String(p.fromBonoId) === bid && ['sent', 'accepted', 'assigned', 'ongoing', 'done'].includes(effectivePlanSt(p)))
+    .filter(p => String(p.fromBonoId) === bid && effectivePlanSt(p) === 'done')
     .reduce((s, p) => s + (+p.h || 0), 0);
   return (sharedChildReqsH + sharedChildPlansH) * 1.50;
 };
@@ -738,8 +778,8 @@ const totalUserWalletSavings = () => {
 };
 
 const usedUserWalletSavings = () => {
-  const reqSpent = myReqs().filter(r => r.st !== 'rejected').reduce((s, r) => s + (+r.walletUsed || 0), 0);
-  const planSpent = myJointPlans().filter(p => !['cancelled', 'rejected', 'expired'].includes(effectivePlanSt(p))).reduce((s, p) => s + (+p.walletUsed || 0), 0);
+  const reqSpent = myReqs().filter(r => String(r.user_id) === String(sbUid) && reqCounts(r)).reduce((s, r) => s + (+r.walletUsed || 0), 0);
+  const planSpent = myJointPlans().filter(p => String(p.ownerId) === String(sbUid) && !['cancelled', 'rejected', 'expired', 'missed'].includes(effectivePlanSt(p))).reduce((s, p) => s + (+p.walletUsed || 0), 0);
   return reqSpent + planSpent;
 };
 
@@ -752,22 +792,22 @@ const walletHistoryEntries = () => {
   myReqs().filter(r => r.bono && r.st !== 'rejected').forEach(b => {
     const bid = String(b.id);
     myReqs()
-      .filter(r => String(r.fromBonoId) === bid && r.st !== 'rejected' && (r.joinMode === 'shared' || (Array.isArray(r.companions) && r.companions.length > 0)))
+      .filter(r => String(r.fromBonoId) === bid && r.st === 'done' && (r.joinMode === 'shared' || (Array.isArray(r.companions) && r.companions.length > 0)))
       .forEach(r => {
         const amt = sesH(r.ses) * 1.50;
         if (amt > 0) entries.push({ sign: '+', amt, label: `${svc(r)} (${_('plan conjunto con bono', 'plan bateratua bonoarekin')})` });
       });
     myJointPlans()
-      .filter(p => String(p.fromBonoId) === bid && ['sent', 'accepted', 'assigned', 'ongoing', 'done'].includes(effectivePlanSt(p)))
+      .filter(p => String(p.fromBonoId) === bid && effectivePlanSt(p) === 'done')
       .forEach(p => {
         const amt = (+p.h || 0) * 1.50;
         if (amt > 0) entries.push({ sign: '+', amt, label: `${planTitleText(p)} (${_('plan conjunto con bono', 'plan bateratua bonoarekin')})` });
       });
   });
-  myReqs().filter(r => r.st !== 'rejected' && (+r.walletUsed || 0) > 0).forEach(r => {
+  myReqs().filter(r => String(r.user_id) === String(sbUid) && reqCounts(r) && (+r.walletUsed || 0) > 0).forEach(r => {
     entries.push({ sign: '-', amt: +r.walletUsed, label: `${_('Descontado en', 'Deskontatuta:')} ${svc(r)}` });
   });
-  myJointPlans().filter(p => !['cancelled', 'rejected', 'expired'].includes(effectivePlanSt(p)) && (+p.walletUsed || 0) > 0).forEach(p => {
+  myJointPlans().filter(p => String(p.ownerId) === String(sbUid) && !['cancelled', 'rejected', 'expired', 'missed'].includes(effectivePlanSt(p)) && (+p.walletUsed || 0) > 0).forEach(p => {
     entries.push({ sign: '-', amt: +p.walletUsed, label: `${_('Descontado en', 'Deskontatuta:')} ${planTitleText(p)}` });
   });
   return entries;
@@ -839,7 +879,7 @@ const estCalc = () => {
       baseTot: 0,
       promoUsed: 0,
       sub: isShared
-        ? `${h} h ${_('descontadas de tu bono activo + ahorro extra de', 'zure bono aktibotik deskontatuta + aurrezpen gehigarria:')} ${fmt(extraBonus)} (1,50 €/h ${_('al confirmarse el plan conjunto', 'plan bateratua baieztatzean')})`
+        ? `${h} h ${_('descontadas de tu bono activo + ahorro extra de', 'zure bono aktibotik deskontatuta + aurrezpen gehigarria:')} ${fmt(extraBonus)} (1,50 €/h ${_('cuando termine el plan conjunto', 'plan bateratua amaitzean')})`
         : `${h} h ${_('descontadas de tu bono activo (ya pagado)', 'zure bono aktibotik deskontatuta (dagoeneko ordainduta)')}`
     };
   }
@@ -851,13 +891,13 @@ const estCalc = () => {
     const rem = Math.max(0, 5 + xh - sesH(w.ses));
     const extraBonus = isShared && sesH(w.ses) > 0 ? sesH(w.ses) * 1.50 : 0;
     baseTot = 97.50 + xh * 21;
-    baseSub = `${_('Bono 5 h (5 h a 19,50 €/h · caduca en 30 días)', '5 orduko bonoa (5 h 19,50 €/h · 30 egunetan iraungitzen da)')}${xh > 0 ? ` + ${xh} h ${_('extra a 21,00 €/h', 'gehigarri 21,00 €/orduko')}` : ''}${sesH(w.ses) > 0 ? ` · ${_('gastas ahora', 'orain gastatzen dituzu')} ${sesH(w.ses)} h ${_('y te quedan', 'eta geratzen zaizkizu')} ${rem} h` : ''}${extraBonus > 0 ? ` · +${fmt(extraBonus)} ${_('en hucha al confirmarse el plan', 'itsulapikoan plana baieztatzean')}` : ''}`;
+    baseSub = `${_('Bono 5 h (5 h a 19,50 €/h · caduca en 30 días)', '5 orduko bonoa (5 h 19,50 €/h · 30 egunetan iraungitzen da)')}${xh > 0 ? ` + ${xh} h ${_('extra a 21,00 €/h', 'gehigarri 21,00 €/orduko')}` : ''}${sesH(w.ses) > 0 ? ` · ${_('gastas ahora', 'orain gastatzen dituzu')} ${sesH(w.ses)} h ${_('y te quedan', 'eta geratzen zaizkizu')} ${rem} h` : ''}${extraBonus > 0 ? ` · +${fmt(extraBonus)} ${_('en hucha cuando termine el plan', 'itsulapikoan plana amaitzean')}` : ''}`;
   } else if (w.plan === 'month') {
     const h = Math.max(12, sesH(w.ses));
     const rem = Math.max(0, 12 - sesH(w.ses));
     const extraBonus = isShared && sesH(w.ses) > 0 ? sesH(w.ses) * 1.50 : 0;
     baseTot = 216 + Math.max(0, h - 12) * 18;
-    baseSub = `${_('Plan Mensual (12 h a 18,00 €/h · caduca en 60 días)', 'Hileko Plana (12 h 18,00 €/h · 60 egunetan iraungitzen da)')}${sesH(w.ses) > 0 ? ` · ${_('gastas ahora', 'orain gastatzen dituzu')} ${sesH(w.ses)} h ${_('y te quedan', 'eta geratzen zaizkizu')} ${rem} h` : ''}${extraBonus > 0 ? ` · +${fmt(extraBonus)} ${_('en hucha al confirmarse el plan', 'itsulapikoan plana baieztatzean')}` : ''}`;
+    baseSub = `${_('Plan Mensual (12 h a 18,00 €/h · caduca en 60 días)', 'Hileko Plana (12 h 18,00 €/h · 60 egunetan iraungitzen da)')}${sesH(w.ses) > 0 ? ` · ${_('gastas ahora', 'orain gastatzen dituzu')} ${sesH(w.ses)} h ${_('y te quedan', 'eta geratzen zaizkizu')} ${rem} h` : ''}${extraBonus > 0 ? ` · +${fmt(extraBonus)} ${_('en hucha cuando termine el plan', 'itsulapikoan plana amaitzean')}` : ''}`;
   } else {
     const h = Math.max(1, +w.sh || 1);
     if (w.joinMode === 'friend' || w.joinMode === 'group_open') {
@@ -906,7 +946,9 @@ const PS = {
   done: ['🏁 Completada', '🏁 Osatuta'],
   rejected: ['✕ Rechazada por Hurbil', '✕ Hurbilek baztertua'],
   cancelled: ['✕ Cancelada', '✕ Bertan behera utzita'],
-  expired: ['⌛ Expirada (pasó la hora sin cerrarse el grupo)', '⌛ Iraungita (ordua igaro zen taldea itxi gabe)']
+  expired: ['⌛ Expirada (pasó la hora sin cerrarse el grupo)', '⌛ Iraungita (ordua igaro zen taldea itxi gabe)'],
+  missed: ['⌛ No realizado: pasó la hora sin llegar a hacerse', '⌛ Ez da egin: ordua igaro da egin gabe'],
+  unconfirmed: ['⏳ Hurbil está comprobando cómo fue', '⏳ Hurbil nolakoa izan zen egiaztatzen ari da']
 };
 
 const planStatusLabel = p => {
@@ -922,7 +964,7 @@ const planStatusLabel = p => {
 
 const statusTone = st => {
   if (st === 'accepted' || st === 'assigned' || st === 'ongoing' || st === 'done') return 'ok';
-  if (st === 'rejected' || st === 'cancelled' || st === 'expired') return 'no';
+  if (st === 'rejected' || st === 'cancelled' || st === 'expired' || st === 'missed') return 'no';
   return 'wait';
 };
 
@@ -930,7 +972,49 @@ const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 const svc = r => { const c = C[r.c] || C[0], o = r.o == 'o' || !c[2].length ? r.t : c[2][r.o]?.[L()]; return c[1][L()] + (o ? ': ' + o : ''); };
 const phone = p => { p = String(p || '').replace(/\D/g, ''); return p.length == 9 ? '34' + p : p; };
 const dl = r => Math.max(0, Math.ceil(((r.doneAt || Date.now()) + 864e5 - Date.now()) / 36e5));
-const arch = r => !r.bono && (r.st === 'done' || ended(r)) && !(r.st == 'done' && !r.rate && dl(r) > 0);
+const reqEff = r => {
+  const st = r.st || 'pending';
+  const e = r.bono ? 0 : sesEndTs(r.ses);
+  if (st === 'pending' && e && e < Date.now()) return 'expired';
+  if ((st === 'accepted' || st === 'assigned') && e && e + 3 * 36e5 < Date.now()) return 'unconfirmed';
+  return st;
+};
+const reqCounts = r => !['rejected', 'cancelled', 'missed', 'expired'].includes(reqEff(r));
+const arch = r => {
+  const eff = reqEff(r);
+  if (r.bono) {
+    if (r.st === 'rejected' || r.st === 'cancelled') return true;
+    if (isBonoExpired(r)) return true;
+    const left = r.hTot - bonoUsedHours(r);
+    return left <= 0 && (db.reqs || []).filter(c => String(c.fromBonoId) === String(r.id)).every(c => c.st === 'done' || !reqCounts(c) || ended(c));
+  }
+  if (r.st === 'done') {
+    const owner = String(r.user_id) === String(sbUid);
+    return !owner || !!r.rate || dl(r) <= 0;
+  }
+  if (['expired', 'cancelled', 'missed'].includes(eff)) return true;
+  if (r.st === 'rejected') return ended(r);
+  if (eff === 'unconfirmed') return sesEndTs(r.ses) + 48 * 36e5 < Date.now();
+  return false;
+};
+const planDl = p => Math.max(0, Math.ceil(((+p.doneAt || 0) + 864e5 - Date.now()) / 36e5));
+const archPlan = p => {
+  const e = effectivePlanSt(p);
+  if (['cancelled', 'rejected', 'expired', 'missed'].includes(e)) return true;
+  if (e === 'done') return String(p.ownerId) !== String(sbUid) || !!p.rate || planDl(p) <= 0;
+  if (e === 'unconfirmed') return sesEndTs(planSes(p)) + 48 * 36e5 < Date.now();
+  return false;
+};
+const archTag = e => ({ done: ['✅ Realizada', '✅ Eginda'], expired: ['⌛ Caducada', '⌛ Iraungita'], cancelled: ['✕ Cancelada', '✕ Bertan behera'], missed: ['⌛ No realizada', '⌛ Ez da egin'], unconfirmed: ['⌛ No confirmada', '⌛ Ez baieztatua'], rejected: ['✕ Rechazada', '✕ Baztertua'] }[e] || ['', ''])[L()];
+const bonoLabel = (b, long) => b.hTot >= 12
+  ? (long ? _('Plan Mensual (12 h · 60 días)', 'Hileko Plana (12 h · 60 egun)') : _('Plan Mensual (12 h)', 'Hileko Plana (12 h)'))
+  : (long ? `${_('Bono', 'Bonoa')} ${b.hTot} h (${bonoMaxDays(b)} ${_('días', 'egun')})` : `${_('Bono', 'Bonoa')} ${b.hTot} h`);
+var askCancelReq = null;
+const hideItem = async (kind, idStr) => {
+  const key = kind === 'plan' ? 'delPlans' : 'delReqs';
+  db[key] = [...new Set([...(db[key] || []), idStr])];
+  if (sb && sbUid) { try { await sb.from('hidden_items').insert({ kind, item_id: idStr }); } catch (e) {} }
+};
 const back = () => `<a class="btn g" href="#" data-a="go" data-v="home">← ${_('Volver al inicio', 'Hasierara itzuli')}</a>`;
 const head = (t, x) => `<div class="row"><h2 class="grow">${t}</h2>${S(x || t)}</div>`;
 
@@ -951,7 +1035,7 @@ function home() {
   const cc = pendingCommCount();
   const mine = myReqs();
   const jp = myJointPlans();
-  const totalActive = mine.filter(r => !arch(r)).length + jp.length;
+  const totalActive = mine.filter(r => !arch(r)).length + jp.filter(p => !archPlan(p)).length;
   const liveReq = mine.find(canPostStory);
   const liveStories = liveReq ? activeStories().filter(st => String(st.reqId) === String(liveReq.id)) : [];
   const liveBanner = liveReq ? `<div class="live-story-hero"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:.3rem"><b>📸 ${_('Estás en horario de servicio', 'Zerbitzu-ordutegian zaude')}</b>${liveStories.length ? `<button class="pill" data-a="viewstory" data-v="${liveStories[0].id}">${_('Ver', 'Ikusi')} (${liveStories.length})</button>` : ''}</div><p style="margin:.15rem 0 .2rem;font-weight:700">${svc(liveReq)}${liveReq.w ? ' · ' + esc(liveReq.w) : ''}</p><p class="mut" style="font-size:.86rem;margin:0 0 .65rem">${_('Comparte una foto o vídeo (máx. 20 s) visible 24 h para tus seguidores.', 'Partekatu argazki edo bideo bat (geh. 20 s), 24 orduz ikusgai zure jarraitzaileentzat.')}</p><button class="btn" style="width:100%;background:linear-gradient(45deg,#f09433,#dc2743,#bc1888);border:0;color:#fff" data-a="openstory" data-id="${liveReq.id}">📷 ${_('Subir historia del servicio', 'Zerbitzuaren historia igo')}</button></div>` : '';
@@ -1027,7 +1111,7 @@ function help() {
       const rem = b.hTot - bonoUsedHours(b);
       const dLeft = bonoDaysLeft(b);
       const isOn = w.plan === 'use_bono' && String(w.useBonoId) === String(b.id);
-      return `<div style="margin:.55rem 0"><button type="button" class="opt ${isOn ? 'on' : ''}" style="width:100%;border-color:var(--s)" data-a="wusebono" data-v="${b.id}"><span class="ic">🎟️</span><div><div style="font-weight:800;font-size:1.05rem;color:var(--s)">${_('Usar horas de mi', 'Erabili nire bonoaren orduak:')} ${b.hTot >= 12 ? _('Plan Mensual (12 h)', 'Hileko Plana (12 h)') : _('Bono 5 horas', '5 orduko bonoa')}</div><small class="mut" style="font-weight:700">${_('Te quedan', 'Geratzen zaizkizu')} <b>${rem} h</b> ${_('disponibles', 'eskuragarri')} · ${_('caduca en', 'iraungitzen da')} <b>${dLeft} ${_('días', 'egunetan')}</b> (${fd(bonoMaxDateStr(b))}) · +1,50 €/h ${_('en tu hucha al confirmarse un plan conjunto', 'zure itsulapikoan plan bateratua baieztatzean')}</small></div></button></div>`;
+      return `<div style="margin:.55rem 0"><button type="button" class="opt ${isOn ? 'on' : ''}" style="width:100%;border-color:var(--s)" data-a="wusebono" data-v="${b.id}"><span class="ic">🎟️</span><div><div style="font-weight:800;font-size:1.05rem;color:var(--s)">${_('Usar horas de mi', 'Erabili nire bonoaren orduak:')} ${bonoLabel(b)}</div><small class="mut" style="font-weight:700">${_('Te quedan', 'Geratzen zaizkizu')} <b>${rem} h</b> ${_('disponibles', 'eskuragarri')} · ${_('caduca en', 'iraungitzen da')} <b>${dLeft} ${_('días', 'egunetan')}</b> (${fd(bonoMaxDateStr(b))}) · +1,50 €/h ${_('en tu hucha cuando termine un plan conjunto', 'zure itsulapikoan plan bateratua amaitzean')}</small></div></button></div>`;
     }).join('');
 
     const promoNotice = availPromo > 0
@@ -1176,7 +1260,7 @@ function help() {
     const sesList = useSingleSlot ? [{ d: w.sd, t: w.st, h: Math.max(1, +w.sh || 1) }] : w.ses;
     const planLbl = w.plan == 'use_bono'
       ? _('Con cargo a mi bono activo (0,00 €)', 'Nire bono aktiboaren kontura (0,00 €)')
-      : w.plan == 'bono' ? _('Bono 5 horas (caduca en 30 días)', '5 orduko bonoa (30 egunetan iraungitzen da)')
+      : w.plan == 'bono' ? `${_('Bono', 'Bonoa')} ${5 + (+w.xh || 0)} h (${_('caduca en 30 días', '30 egunetan iraungitzen da')})`
       : w.plan == 'month' ? _('Plan Mensual Hurbil 12 h (caduca en 60 días)', 'Hurbil Hileko Plana 12 h (60 egunetan iraungitzen da)')
       : _('Una sola vez', 'Behin bakarrik');
     const totH = w.plan == 'bono' ? 5 + (+w.xh || 0) : w.plan == 'month' ? 12 : sesH(sesList);
@@ -1199,7 +1283,7 @@ function help() {
       + (subTxt ? `<p style="margin:.2rem 0">${esc(subTxt)}</p>` : '')
       + `<p class="mut" style="margin:.3rem 0">${planLbl} · ${totH} h</p>`
       + (leftAfter > 0 ? `<p style="margin:.3rem 0;color:var(--s);font-weight:800">🎟️ ${_('Te quedarán', 'Geratuko zaizkizu')} ${leftAfter} h ${_('en tu bolsa de horas durante', 'zure ordu-poltsan')} ${validDays} ${_('días para gastarlas cuando quieras', 'egunez nahi duzunean gastatzeko')}</p>` : '')
-      + (extraBonus > 0 ? `<p style="margin:.3rem 0;color:var(--p);font-weight:800">✨ ${_('Ahorro extra por plan conjunto con bono:', 'Plan bateratuagatik aurrezpen gehigarria bonoarekin:')} +${fmt(extraBonus)} (1,50 €/h ${_('se abonarán en tu hucha Hurbil al confirmarse el plan', 'zure Hurbil itsulapikoan sartuko dira plana baieztatzean')})</p>` : '')
+      + (extraBonus > 0 ? `<p style="margin:.3rem 0;color:var(--p);font-weight:800">✨ ${_('Ahorro extra por plan conjunto con bono:', 'Plan bateratuagatik aurrezpen gehigarria bonoarekin:')} +${fmt(extraBonus)} (1,50 €/h ${_('se abonarán en tu hucha Hurbil cuando termine el plan', 'zure Hurbil itsulapikoan sartuko dira plana amaitzean')})</p>` : '')
       + (est.promoUsed > 0 ? `<p style="margin:.3rem 0;color:var(--s);font-weight:800">💰 ${_('Descuento aplicado de tu hucha de promoción:', 'Zure sustapen-itsulapikotik aplikatutako deskontua:')} -${fmt(est.promoUsed)} (${_('de', '/')} ${fmt(est.baseTot)})</p>` : '')
       + `<p style="margin:.3rem 0"><span class="bd">${esc(modeLbl)}</span></p>`
       + ((w.joinMode === 'friend' || w.joinMode === 'group_open') ? `<p class="mut" style="font-size:.9rem;margin:.3rem 0">ℹ️ ${_('Este plan se publicará primero en Comunidad y NO se enviará a Hurbil hasta que tus seguidores acepten o cierres el grupo.', 'Plan hau lehenik Komunitatean argitaratuko da eta EZ zaio Hurbileri bidaliko zure jarraitzaileek onartu edo zuk taldea itxi arte.')}</p>` : '')
@@ -1226,7 +1310,7 @@ function help() {
 }
 
 function rcard(r) {
-  const s = (ST[r.st] || ST.pending)[L()], tone = statusTone(r.st), t = `${svc(r)}. ${(r.ses || []).map(sl).join('. ')}. ${s}`, x = tr[r.id] || {};
+  const eff = reqEff(r), s = (ST[eff] || ST.pending)[L()], tone = statusTone(eff), t = `${svc(r)}. ${(r.ses || []).map(sl).join('. ')}. ${s}`, x = tr[r.id] || {};
   const usedBono = r.bono ? bonoUsedHours(r) : sesH(r.ses);
   const left = r.bono ? Math.max(0, r.hTot - usedBono) : 0;
   const expired = r.bono ? isBonoExpired(r) : false;
@@ -1241,10 +1325,12 @@ function rcard(r) {
     else if (isOwner) e = `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">${_('Valora a', 'Baloratu')} ${esc(r.w)} · ${_('te quedan', 'geratzen zaizkizu')} ${dl(r)} h</b>${S(_('Valora el servicio con estrellas', 'Balora ezazu zerbitzua izarrekin'))}</div>${[1, 2, 3, 4, 5].map(n => `<button class="star" data-a="star" data-id="${r.id}" data-v="${n}" aria-label="${n}">${n <= (x.s || 0) ? '★' : '☆'}</button>`).join('')}<textarea rows="2" data-f="tr.${r.id}.c" placeholder="${_('Escribe un comentario', 'Idatzi iruzkin bat')}">${esc(x.c || '')}</textarea><button class="btn" style="margin-top:.5rem" data-a="rate" data-id="${r.id}">${_('Enviar valoración', 'Balorazioa bidali')}</button></div>`;
   }
   const pinSpeech = `${_('PIN de entrada', 'Sarrera-PINa')}: ${String(r.pin || '').split('').join(' ')}. ${_('PIN de salida', 'Irteera-PINa')}: ${String(r.pinOut || '').split('').join(' ')}`;
-  const pin = r.pin ? `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">🔑 ${_('Llaves digitales de fichaje presencial', 'Aurrez aurreko fitxaketarako giltza digitalak')}</b>${S(pinSpeech)}</div><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${r.pin}</span><small class="mut">${r.startedAt ? '✅ ' + _('Usado', 'Erabilita') + ' ' + esc(r.startedAt) : _('Dáselo al llegar', 'Eman iristean')}</small></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${r.pinOut || '-'}</span><small class="mut">${r.endedAt ? '✅ ' + _('Usado', 'Erabilita') + ' ' + esc(r.endedAt) : _('Dáselo al marcharse', 'Eman joatean')}</small></div></div><small class="mut">${_('Apunta ambos códigos en un papel junto al teléfono fijo si el mayor no usa móvil. El acompañante necesita el primero para empezar y el segundo para cerrar la visita.', 'Idatzi bi kodeak paper batean telefono finkoaren ondoan adinekoak mugikorrik erabiltzen ez badu. Laguntzaileak lehena behar du hasteko eta bigarrena bisita ixteko.')}</small></div>` : '';
+  const pin = (r.pin && !['done', 'expired', 'cancelled', 'missed', 'rejected', 'unconfirmed'].includes(eff)) ? `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">🔑 ${_('Llaves digitales de fichaje presencial', 'Aurrez aurreko fitxaketarako giltza digitalak')}</b>${S(pinSpeech)}</div><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${r.pin}</span><small class="mut">${r.startedAt ? '✅ ' + _('Usado', 'Erabilita') + ' ' + esc(r.startedAt) : _('Dáselo al llegar', 'Eman iristean')}</small></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${r.pinOut || '-'}</span><small class="mut">${r.endedAt ? '✅ ' + _('Usado', 'Erabilita') + ' ' + esc(r.endedAt) : _('Dáselo al marcharse', 'Eman joatean')}</small></div></div><small class="mut">${_('Apunta ambos códigos en un papel junto al teléfono fijo si el mayor no usa móvil. El acompañante necesita el primero para empezar y el segundo para cerrar la visita.', 'Idatzi bi kodeak paper batean telefono finkoaren ondoan adinekoak mugikorrik erabiltzen ez badu. Laguntzaileak lehena behar du hasteko eta bigarrena bisita ixteko.')}</small></div>` : '';
 
-  const canDel = r.st !== 'ongoing';
-  const delUi = canDel ? (String(askDelReq) === String(r.id) ? `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Estás seguro de que quieres eliminar esta solicitud?', 'Ziur zaude eskaera hau ezabatu nahi duzula?')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;background:var(--r);color:#fff;border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">${_('Sí, eliminar', 'Bai, ezabatu')}</button><button class="btn g" style="flex:1" data-a="delreq_no">${_('No', 'Ez')}</button></div></div>` : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="delreq_ask" data-id="${r.id}">🗑️ ${_('Eliminar solicitud', 'Eskaera ezabatu')}</button>`) : '';
+  const canCancelReq = isOwner && !r.bono && ['pending', 'accepted', 'assigned'].includes(r.st) && eff !== 'expired';
+  const cancelUi = canCancelReq ? (String(askCancelReq) === String(r.id) ? `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Seguro que quieres cancelar esta solicitud? Se avisará al equipo de Hurbil.', 'Ziur zaude eskaera hau bertan behera utzi nahi duzula? Hurbilen taldeari abisatuko zaio.')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;background:var(--r);color:#fff;border-color:var(--r)" data-a="creq_yes" data-id="${r.id}">${_('Sí, cancelar', 'Bai, bertan behera utzi')}</button><button class="btn g" style="flex:1" data-a="creq_no">${_('No', 'Ez')}</button></div></div>` : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="creq_ask" data-id="${r.id}">✕ ${_('Cancelar solicitud', 'Eskaera bertan behera utzi')}</button>`) : '';
+  const canDel = !r.bono && ['rejected', 'cancelled', 'expired', 'missed', 'done', 'unconfirmed'].includes(eff);
+  const delUi = canDel ? (String(askDelReq) === String(r.id) ? `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Quieres quitar esta solicitud de tu lista?', 'Eskaera hau zure zerrendatik kendu nahi duzu?')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;background:var(--r);color:#fff;border-color:var(--r)" data-a="delreq_yes" data-id="${r.id}">${_('Sí, quitar', 'Bai, kendu')}</button><button class="btn g" style="flex:1" data-a="delreq_no">${_('No', 'Ez')}</button></div></div>` : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="delreq_ask" data-id="${r.id}">🗑️ ${_('Quitar de mi lista', 'Kendu nire zerrendatik')}</button>`) : '';
 
   const liveStory = canPostStory(r);
   const rStories = activeStories().filter(st => String(st.reqId) === String(r.id));
@@ -1276,7 +1362,7 @@ function rcard(r) {
     ${(!expired && left > 0) ? `<button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${r.id}">➕ ${_('Gastar horas del bono en un servicio o plan', 'Gastatu bonoaren orduak zerbitzu edo plan batean')}</button>` : ''}
   </div>` : '';
 
-  return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ''}${svc(r)}</h3>${S(t)}</div><div class="st-box ${tone}"><span>${esc(s)}</span>${r.w ? `<span>· ${esc(r.w)}</span>` : ''}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join('')}<p>${r.bono ? `${usedBono}/${r.hTot} h` : `${sesH(r.ses)}/${r.hTot} h`} · <b>${fmt(myOwnPrice)}</b></p><p>📍 ${esc(r.addr)}</p>${walletTag}${fromBonoTag}${modeTag}${bonoBox}${storyUi}${pin}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${delUi}${e}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">${r.bono ? '🎟️ ' : ''}${svc(r)}</h3>${S(t)}</div><div class="st-box ${tone}"><span>${esc(s)}</span>${r.w ? `<span>· ${esc(r.w)}</span>` : ''}</div>${(r.ses || []).map(q => `<p>📅 ${sl(q)}</p>`).join('')}<p>${r.bono ? `${usedBono}/${r.hTot} h` : `${sesH(r.ses)}/${r.hTot} h`} · <b>${fmt(myOwnPrice)}</b></p><p>📍 ${esc(r.addr)}</p>${walletTag}${fromBonoTag}${modeTag}${bonoBox}${storyUi}${pin}<div><button class="btn s" style="margin-top:.5rem;width:100%" data-a="wa" data-id="${r.id}">${_('Avisar a mi familiar por WhatsApp', 'Abisatu nire senideari WhatsApp bidez')}</button></div>${cancelUi}${delUi}${e}</article>`;
 }
 
 const cancelPlanBox = pid => `<div class="confirm-box"><p style="margin:0 0 .6rem;font-weight:800">⚠️ ${_('¿Estás seguro de cancelar este plan compartido?', 'Ziur zaude plan bateratu hau bertan behera utzi nahi duzula?')}</p><div class="row" style="gap:.6rem"><button class="btn" style="flex:1;min-height:42px;background:var(--r);color:#fff;border-color:var(--r)" data-a="pcancel_yes" data-v="${pid}">${_('Sí, cancelar', 'Bai, bertan behera utzi')}</button><button class="btn g" style="flex:1;min-height:42px" data-a="pcancel_no">${_('No', 'Ez')}</button></div></div>`;
@@ -1286,8 +1372,8 @@ const jcard = p => {
   const q = planStatusLabel(p);
   const tone = statusTone(effSt);
   const iAmOwner = sbUid && String(p.ownerId) === String(sbUid);
-  const canCancel = iAmOwner && ['open_wait', 'draft', 'sent'].includes(effSt);
-  const canDelete = ['cancelled', 'rejected', 'expired'].includes(effSt);
+  const canCancel = iAmOwner && ['open_wait', 'draft', 'sent', 'accepted', 'assigned'].includes(effSt);
+  const canDelete = ['cancelled', 'rejected', 'expired', 'missed', 'done', 'unconfirmed'].includes(effSt);
   const maxSeats = p.maxFol || 2;
   const joinedCount = Math.max(0, (p.m ? p.m.length - 1 : 0));
   const canCloseEarly = iAmOwner && effSt === 'open_wait' && joinedCount >= 1;
@@ -1304,10 +1390,10 @@ const jcard = p => {
     : `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="pcancel_ask" data-v="${p.id}">✕ ${_('Cancelar plan compartido', 'Plan bateratua bertan behera utzi')}</button>`) : '';
 
   const delPlanUi = canDelete ? `<button class="btn g" style="margin-top:.5rem;width:100%;color:var(--r);border-color:var(--r)" data-a="pdel" data-v="${p.id}">🗑️ ${_('Eliminar de mis solicitudes', 'Ezabatu nire eskaeretatik')}</button>` : '';
-  const pinBlock = p.pin ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><b>🔑 ${_('Llaves digitales del plan', 'Planaren giltza digitalak')}</b><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${p.pin}</span></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${p.pinOut || '-'}</span></div></div></div>` : '';
+  const pinBlock = (p.pin && !['done', 'expired', 'missed', 'cancelled', 'rejected', 'unconfirmed'].includes(effSt)) ? `<div class="card" style="background:var(--sb);margin-top:.6rem"><b>🔑 ${_('Llaves digitales del plan', 'Planaren giltza digitalak')}</b><div class="pin-grid"><div class="pin-box"><small style="font-weight:800">${_('1. PIN de Entrada', '1. Sarrera-PINa')}</small><span class="pin-num">${p.pin}</span></div><div class="pin-box out"><small style="font-weight:800">${_('2. PIN de Salida', '2. Irteera-PINa')}</small><span class="pin-num">${p.pinOut || '-'}</span></div></div></div>` : '';
 
-  const isConfirmed = ['sent', 'accepted', 'assigned', 'ongoing', 'done'].includes(effSt);
-  const bonoBadge = (iAmOwner && p.fromBonoId) ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🎟️ ${_('Horas descontadas de tu bono', 'Zure bonotik deskontatutako orduak')} · +${fmt((+p.h || 1) * 1.50)} ${isConfirmed ? _('abonados en tu hucha', 'zure itsulapikoan sartuta') : _('se abonarán al cerrarse el grupo', 'taldea ixtean sartuko dira')}</span></p>` : '';
+  const isConfirmed = effSt === 'done';
+  const bonoBadge = (iAmOwner && p.fromBonoId) ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">🎟️ ${_('Horas descontadas de tu bono', 'Zure bonotik deskontatutako orduak')} · +${fmt((+p.h || 1) * 1.50)} ${isConfirmed ? _('abonados en tu hucha', 'zure itsulapikoan sartuta') : _('se abonarán cuando termine el plan', 'plana amaitzean sartuko dira')}</span></p>` : '';
   const walletTag = (iAmOwner && +p.walletUsed > 0) ? `<p><span class="bd" style="border-color:var(--s);color:var(--s)">💰 ${_('Descuento aplicado de tu hucha:', 'Zure itsulapikotik aplikatutako deskontua:')} -${fmt(p.walletUsed)}</span></p>` : '';
 
   const priceDisplay = (iAmOwner && p.fromBonoId)
@@ -1319,8 +1405,14 @@ const jcard = p => {
   const titleTxt = planTitleText(p);
   const whenTxt = planWhenText(p);
   const workerTxt = planWorkerName(p);
+  const xr = tr[p.id] || {};
+  let rateUi = '';
+  if (effSt === 'done' && iAmOwner) {
+    if (p.rate) rateUi = `<p><span class="star" style="cursor:default">${stars(p.rate.s)}</span> ${esc(p.rate.c)}</p>`;
+    else if (planDl(p) > 0) rateUi = `<div class="card" style="background:var(--sb)"><div class="row"><b class="grow">${_('Valora a', 'Baloratu')} ${esc(workerTxt)} · ${_('te quedan', 'geratzen zaizkizu')} ${planDl(p)} h</b></div>${[1, 2, 3, 4, 5].map(n => `<button class="star" data-a="star" data-id="${p.id}" data-v="${n}" aria-label="${n}">${n <= (xr.s || 0) ? '★' : '☆'}</button>`).join('')}<textarea rows="2" data-f="tr.${p.id}.c" placeholder="${_('Escribe un comentario', 'Idatzi iruzkin bat')}">${esc(xr.c || '')}</textarea><button class="btn" style="margin-top:.5rem" data-a="rate" data-id="${p.id}">${_('Enviar valoración', 'Balorazioa bidali')}</button></div>`;
+  }
 
-  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(titleTxt)}</h3>${S(titleTxt + '. ' + q)}</div><div class="st-box ${tone}"><span>${esc(q)}</span>${workerTxt ? `<span>· ${esc(workerTxt)}</span>` : ''}</div><p>📅 ${esc(whenTxt)} · ${p.h} h · <b>${priceDisplay}</b></p><p>👥 ${p.m.map((name, idx) => idx === 0 ? `<b>${esc(name)}</b>` : esc(name)).join(' + ')}${seatInfo}</p>${walletTag}${bonoBadge}${pinBlock}${closeGroupUi}<button class="btn g" style="margin-top:.5rem;width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir en Comunidad / Chat', 'Ireki Komunitatean / Txatean')}</button>${cancelUi}${delPlanUi}</article>`;
+  return `<article class="card"><div class="row"><h3 class="grow">🤝 ${esc(titleTxt)}</h3>${S(titleTxt + '. ' + q)}</div><div class="st-box ${tone}"><span>${esc(q)}</span>${workerTxt ? `<span>· ${esc(workerTxt)}</span>` : ''}</div><p>📅 ${esc(whenTxt)} · ${p.h} h · <b>${priceDisplay}</b></p><p>👥 ${p.m.map((name, idx) => idx === 0 ? `<b>${esc(name)}</b>` : esc(name)).join(' + ')}${seatInfo}</p>${walletTag}${bonoBadge}${rateUi}${pinBlock}${closeGroupUi}<button class="btn g" style="margin-top:.5rem;width:100%" data-a="gop" data-v="${p.id}">💬 ${_('Abrir en Comunidad / Chat', 'Ireki Komunitatean / Txatean')}</button>${cancelUi}${delPlanUi}</article>`;
 };
 
 function reqs() {
@@ -1328,13 +1420,14 @@ function reqs() {
     return back() + `<div class="card"><h2>🔒 ${_('Inicia sesión para ver tus solicitudes', 'Hasi saioa zure eskaerak ikusteko')}</h2><a class="btn s" style="width:100%" href="#prof" data-a="go" data-v="prof">${_('Entrar / Crear cuenta', 'Sartu / Kontua sortu')}</a></div>`;
   }
   const mine = myReqs();
-  const vis = mine.filter(r => !arch(r)), ar = mine.filter(arch), jp = myJointPlans();
+  const vis = mine.filter(r => !arch(r)), ar = mine.filter(arch), jpAll = myJointPlans(), jp = jpAll.filter(p => !archPlan(p)), jpAr = jpAll.filter(archPlan);
   const totalCount = vis.length + jp.length;
+  const arCount = ar.length + jpAr.length;
   return back() + head(`${_('Mis solicitudes', 'Nire eskaerak')} (${totalCount})`)
     + (!totalCount ? `<div class="card"><p>${_('Aún no tienes solicitudes activas.', 'Oraindik ez duzu eskaera aktiborik.')}</p><a class="btn" href="#help" data-a="go" data-v="help">${_('Pedir ayuda', 'Laguntza eskatu')}</a></div>` : '')
     + vis.map(rcard).join('')
     + jp.map(jcard).join('')
-    + (ar.length ? `<details class="card" ${!totalCount ? 'open' : ''}><summary><b>${_('Archivo de citas finalizadas', 'Amaitutako hitzorduen artxiboa')} (${ar.length})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ''}</span><button class="btn g" style="min-height:36px;padding:.3rem .6rem;color:var(--r)" data-a="delreq_yes" data-id="${r.id}">🗑️</button></div>`).join('')}</details>` : '');
+    + (arCount ? `<details class="card" ${!totalCount ? 'open' : ''}><summary><b>${_('Archivo (terminadas, caducadas y canceladas)', 'Artxiboa (amaituak, iraungiak eta bertan behera utziak)')} (${arCount})</b></summary>${ar.map(r => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">${svc(r)} · ${(r.ses && r.ses[0]) ? sl(r.ses[0]) : ''} <b>${esc(r.bono ? (isBonoExpired(r) ? _('⌛ Bono caducado', '⌛ Bonoa iraungita') : _('✅ Bono usado', '✅ Bonoa erabilita')) : archTag(reqEff(r)))}</b></span><button class="btn g" style="min-height:36px;padding:.3rem .6rem;color:var(--r)" data-a="delreq_yes" data-id="${r.id}" aria-label="${_('Quitar de la lista', 'Kendu zerrendatik')}">🗑️</button></div>`).join('')}${jpAr.map(p => `<div class="row" style="justify-content:space-between;padding:.5rem 0;border-bottom:1px solid var(--bd)"><span class="mut">🤝 ${esc(planTitleText(p))} · ${esc(planWhenText(p))} <b>${esc(archTag(effectivePlanSt(p)))}</b></span><button class="btn g" style="min-height:36px;padding:.3rem .6rem;color:var(--r)" data-a="pdel" data-v="${p.id}" aria-label="${_('Quitar de la lista', 'Kendu zerrendatik')}">🗑️</button></div>`).join('')}</details>` : '');
 }
 
 const msgs = (a, me) => {
@@ -1582,13 +1675,13 @@ function prof() {
   <label>${_('Familiar de contacto', 'Harremanetarako senidea')}</label><input data-f="db.u.fam" value="${esc(db.u.fam)}">
   <div class="row" style="margin-top:.8rem"><button class="btn s" style="flex:1" data-a="svprof">${_('Guardar cambios', 'Aldaketak gorde')}</button><button class="btn g" data-a="edprof">${_('Cancelar', 'Utzi')}</button></div>` : '';
 
-  const walletCard = (walletTotal > 0 || wEntries.length > 0) ? `<div class="card" style="background:#EFF5F1;border:2px solid var(--s)"><h3 style="margin-top:0;color:var(--s)">💰 ${_('Hucha de promoción:', 'Sustapen-itsulapikoa:')} ${fmt(walletAvail)} ${_('disponibles', 'eskuragarri')}</h3><p class="mut" style="margin:0 0 .5rem">${_('Total generado:', 'Guztira sortua:')} <b>${fmt(walletTotal)}</b> (1,50 €/h ${_('al confirmarse planes conjuntos con bono', 'bonodun plan bateratuak baieztatzean')}). ${_('Se descuenta automáticamente en tu próximo servicio de pago.', 'Automatikoki deskontatzen da zure hurrengo ordainpeko zerbitzuan.')}</p>${wEntries.length ? `<div style="border-top:1px solid var(--sbd);padding-top:.4rem">${wEntries.map(en => `<div class="row" style="justify-content:space-between;font-size:.9rem;padding:.2rem 0"><span>${esc(en.label)}</span><b style="color:${en.sign === '+' ? 'var(--s)' : 'var(--p)'}">${en.sign}${fmt(en.amt)}</b></div>`).join('')}</div>` : ''}</div>` : '';
+  const walletCard = (walletTotal > 0 || wEntries.length > 0) ? `<div class="card" style="background:#EFF5F1;border:2px solid var(--s)"><h3 style="margin-top:0;color:var(--s)">💰 ${_('Hucha de promoción:', 'Sustapen-itsulapikoa:')} ${fmt(walletAvail)} ${_('disponibles', 'eskuragarri')}</h3><p class="mut" style="margin:0 0 .5rem">${_('Total generado:', 'Guztira sortua:')} <b>${fmt(walletTotal)}</b> (1,50 €/h ${_('al confirmarse planes conjuntos con bono', 'bonodun plan bateratuak amaitzean')}). ${_('Se descuenta automáticamente en tu próximo servicio de pago.', 'Automatikoki deskontatzen da zure hurrengo ordainpeko zerbitzuan.')}</p>${wEntries.length ? `<div style="border-top:1px solid var(--sbd);padding-top:.4rem">${wEntries.map(en => `<div class="row" style="justify-content:space-between;font-size:.9rem;padding:.2rem 0"><span>${esc(en.label)}</span><b style="color:${en.sign === '+' ? 'var(--s)' : 'var(--p)'}">${en.sign}${fmt(en.amt)}</b></div>`).join('')}</div>` : ''}</div>` : '';
 
   const bonoCard = bonos.length ? `<div class="card" style="border:2px solid var(--s)"><h3>🎟️ ${_('Mis bonos activos', 'Nire bono aktiboak')} (${bonos.length})</h3>${bonos.map(b => {
     const used = bonoUsedHours(b);
     const rem = Math.max(0, b.hTot - used);
     const dLeft = bonoDaysLeft(b);
-    return `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${b.hTot >= 12 ? _('Plan Mensual (12 h · 60 días)', 'Hileko Plana (12 h · 60 egun)') : _('Bono 5 horas (30 días)', '5 orduko bonoa (30 egun)')}</b>: <span style="color:var(--s);font-weight:800">${rem} h ${_('disponibles', 'eskuragarri')}</span> (${used}/${b.hTot} h)<br><small class="mut">⏳ ${_('Válido hasta el', 'Baliozkoa data honetara arte:')} ${fd(bonoMaxDateStr(b))} (${dLeft} ${_('días', 'egun')})</small><br><button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${b.id}">➕ ${_('Gastar horas en un servicio o plan', 'Gastatu orduak zerbitzu edo plan batean')}</button></div>`;
+    return `<div style="padding:.5rem 0;border-bottom:1px solid var(--bd)"><b>${bonoLabel(b, true)}</b>: <span style="color:var(--s);font-weight:800">${rem} h ${_('disponibles', 'eskuragarri')}</span> (${used}/${b.hTot} h)<br><small class="mut">⏳ ${_('Válido hasta el', 'Baliozkoa data honetara arte:')} ${fd(bonoMaxDateStr(b))} (${dLeft} ${_('días', 'egun')})</small><br><button class="btn s" style="width:100%;margin-top:.5rem" data-a="spendbono" data-id="${b.id}">➕ ${_('Gastar horas en un servicio o plan', 'Gastatu orduak zerbitzu edo plan batean')}</button></div>`;
   }).join('')}</div>` : '';
 
   return back() + `<div class="card"><div class="row">${avImg(db.u, 68)}<div class="grow"><h2>${esc(db.u.name)}</h2><p class="mut">${esc(db.u.user || '')} · ${esc(db.u.addr || 'Bilbao')}</p><p><b>${flw}</b> ${_('seguidores', 'jarraitzaile')} · <b>${ing}</b> ${_('seguidos', 'jarraituta')}</p></div></div>
@@ -2164,17 +2257,35 @@ document.addEventListener('click', async e => {
   if (a == 'delreq_ask') askDelReq = id;
   if (a == 'delreq_no') askDelReq = null;
   if (a == 'delreq_yes') {
-    // Si no soy el dueño (por ejemplo, soy acompañante), solo se quita de mi pantalla
-    const ownReq = db.reqs.some(x => String(x.id) === String(id) && String(x.user_id) === String(sbUid));
     const idStr = String(id);
-    db.delReqs = [...new Set([...(db.delReqs || []), idStr])];
-    db.reqs = db.reqs.filter(x => String(x.id) !== idStr);
+    const row = db.reqs.find(x => String(x.id) === idStr);
+    // Solo se borra de verdad lo que nunca llegó a aceptarse; lo demás se oculta (el historial se conserva)
+    const hard = !!(row && String(row.user_id) === String(sbUid) && !row.bono && ['pending', 'rejected', 'cancelled'].includes(row.st));
     askDelReq = null;
-    if (sb && ownReq) {
+    let deleted = false;
+    if (sb && hard) {
       const qVal = /^\d+$/.test(idStr) ? Number(idStr) : idStr;
-      await sb.from('requests').delete().eq('id', qVal);
+      const { error } = await sb.from('requests').delete().eq('id', qVal);
+      deleted = !error;
     }
-    toast(_('Solicitud eliminada', 'Eskaera ezabatuta'));
+    if (!deleted) await hideItem('request', idStr);
+    else db.delReqs = [...new Set([...(db.delReqs || []), idStr])];
+    db.reqs = db.reqs.filter(x => String(x.id) !== idStr);
+    toast(_('Solicitud quitada de tu lista', 'Eskaera zure zerrendatik kenduta'));
+  }
+  if (a == 'creq_ask') askCancelReq = id;
+  if (a == 'creq_no') askCancelReq = null;
+  if (a == 'creq_yes' && sb) {
+    askCancelReq = null;
+    const { data: res, error } = await sb.rpc('request_cancel', { p_id: +id });
+    if (error) { toast(_('No se ha podido cancelar. Inténtalo de nuevo.', 'Ezin izan da bertan behera utzi. Saiatu berriro.')); }
+    else if (res === 'too_late') toast(_('Faltan menos de 24 horas para la cita. Para cancelar, llama a Hurbil: 644 270 017.', 'Hitzorduara 24 ordu baino gutxiago falta dira. Bertan behera uzteko, deitu Hurbili: 644 270 017.'));
+    else if (res === 'bad_state') toast(_('Esta solicitud ya no se puede cancelar.', 'Eskaera hau ezin da jada bertan behera utzi.'));
+    else {
+      const R = db.reqs.find(x => String(x.id) === String(id));
+      if (R) R.st = 'cancelled';
+      toast(_('Solicitud cancelada. Hemos avisado al equipo.', 'Eskaera bertan behera utzita. Taldeari abisatu diogu.'));
+    }
   }
 
   if (a == 'rjoin' && sbUid) {
@@ -2222,6 +2333,10 @@ document.addEventListener('click', async e => {
     const x = tr[id] || {}; if (!x.s) { toast(_('Elige 1 a 5 estrellas', 'Aukeratu 1-5 izar')); return; }
     const R = db.reqs.find(r => String(r.id) === String(id));
     if (R) { R.rate = { s: x.s, c: x.c || '' }; if (sb) await sb.from('requests').update({ data: R }).eq('id', R.id); }
+    else {
+      const PL = db.plans.find(q => String(q.id) === String(id) && String(q.ownerId) === String(sbUid));
+      if (PL) { PL.rate = { s: x.s, c: x.c || '' }; if (sb) await sb.from('plans').upsert({ id: String(PL.id), data: PL }); }
+    }
     toast(_('¡Gracias por tu valoración!', 'Eskerrik asko zure balorazioagatik!'));
   }
   if (a == 'wa') {
@@ -2377,23 +2492,31 @@ document.addEventListener('click', async e => {
     const p = db.plans.find(x => String(x.id) == String(v) && String(x.ownerId) === String(sbUid));
     if (p && p.prop) {
       busyPlanIds.add(String(v));
-      p.prop.st = 'cancelled';
-      p.prop.by = db.u.name || fn();
-      p.c = [...(p.c || []), { n: db.u.name, t: _('Plan cancelado.', 'Plana bertan behera utzita.') }];
       askDelPlan = null;
-      if (sb) await sb.from('plans').upsert({ id: String(p.id), data: p });
+      const { data: res, error } = sb ? await sb.rpc('plan_cancel', { p_id: String(p.id) }) : { data: 'ok', error: null };
       busyPlanIds.delete(String(v));
-      toast(_('Plan compartido cancelado', 'Plan bateratua bertan behera utzita'));
+      if (error) toast(_('No se ha podido cancelar. Inténtalo de nuevo.', 'Ezin izan da bertan behera utzi. Saiatu berriro.'));
+      else if (res === 'too_late') toast(_('Faltan menos de 24 horas para el plan. Para cancelar, llama a Hurbil: 644 270 017.', 'Planera 24 ordu baino gutxiago falta dira. Bertan behera uzteko, deitu Hurbili: 644 270 017.'));
+      else if (res === 'bad_state') toast(_('Este plan ya no se puede cancelar.', 'Plan hau ezin da jada bertan behera utzi.'));
+      else {
+        p.prop.st = 'cancelled';
+        p.prop.by = db.u.name || fn();
+        p.c = [...(p.c || []), { n: db.u.name, t: _('Plan cancelado.', 'Plana bertan behera utzita.') }];
+        toast(_('Plan compartido cancelado', 'Plan bateratua bertan behera utzita'));
+      }
     }
   }
   if (a == 'pdel') {
     const idStr = String(v);
-    // Si no soy el creador, solo se quita de mi pantalla (no se borra para los demás)
-    const ownPlan = db.plans.find(x => String(x.id) === idStr && String(x.ownerId) === String(sbUid));
-    db.delPlans = [...new Set([...(db.delPlans || []), idStr])];
+    const pl = db.plans.find(x => String(x.id) === idStr);
+    // Solo se borra de verdad un plan que nunca se envió a Hurbil; los demás se ocultan
+    const hard = !!(pl && String(pl.ownerId) === String(sbUid) && ['draft', 'open_wait', 'cancelled', 'rejected'].includes(pl.prop && pl.prop.st));
+    let deleted = false;
+    if (sb && hard) { const { error } = await sb.from('plans').delete().eq('id', idStr); deleted = !error; }
+    if (!deleted) await hideItem('plan', idStr);
+    else db.delPlans = [...new Set([...(db.delPlans || []), idStr])];
     db.plans = db.plans.filter(x => String(x.id) !== idStr);
-    if (sb && ownPlan) await sb.from('plans').delete().eq('id', idStr);
-    toast(_('Plan eliminado de tus solicitudes', 'Plana zure eskaeretatik ezabatuta'));
+    toast(_('Plan quitado de tu lista', 'Plana zure zerrendatik kenduta'));
   }
 
   if (a == 'send') {

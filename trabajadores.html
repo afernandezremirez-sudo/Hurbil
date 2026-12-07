@@ -52,7 +52,7 @@ const SB_URL = 'https://oijhfovricxgpnczwpfv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9pamhmb3ZyaWN4Z3BuY3p3cGZ2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0NzQzMjEsImV4cCI6MjExMDA1MDMyMX0.CvZq7Y1cK6AEfN0E6Isn4wdH72KdqcGuNMCT73CoVes';
 // Auto-actualizar: si la página publicada tiene un número APP_V mayor, recarga con la nueva.
 // Sube APP_V cada vez que publiques un cambio en este archivo.
-const APP_V = 1;
+const APP_V = 2;
 document.getElementById("appv").textContent = APP_V;
 async function checkAppUpdate() {
   try {
@@ -88,8 +88,16 @@ const PIN_ERRORS = {
   wrong_pin: k => k === 'in' ? 'PIN de Entrada incorrecto' : 'PIN de Salida incorrecto',
   blocked: () => 'Demasiados PIN incorrectos. Espera 10 minutos y vuelve a probar.',
   bad_state: () => 'Este servicio ya no está en ese paso. Pulsa 🔄 para actualizar.',
-  not_found: () => 'Este servicio ya no está asignado a ti. Pulsa 🔄 para actualizar.'
+  not_found: () => 'Este servicio ya no está asignado a ti. Pulsa 🔄 para actualizar.',
+  out_of_window: () => 'Todavía no es la hora (se puede fichar desde 30 min antes) o ya pasó demasiado tiempo. Si es un error, avisa a Hurbil.',
+  too_soon: () => 'Acabas de fichar la entrada. Espera al menos 10 minutos para fichar la salida.',
+  bono_unpaid: () => 'El bono de este cliente aún no está confirmado como pagado. Avisa a Hurbil antes de empezar.'
 };
+// Ordenar: primero lo de hoy, luego lo próximo, al final lo terminado
+const sesStart = x => { const l = (x.ses && x.ses.length ? x.ses : (x.prop && x.prop.d ? [{ d: x.prop.d, t: x.prop.t }] : [])).map(q => new Date(q.d + 'T' + q.t).getTime()).filter(n => !isNaN(n)); return l.length ? Math.min(...l) : 0; };
+const isFinished = x => x.st === 'done' || x.wSt === 'done';
+const sortVisits = (a, b) => (isFinished(a) - isFinished(b)) || (isFinished(a) ? sesStart(b) - sesStart(a) : sesStart(a) - sesStart(b));
+const dayTag = x => { const t = sesStart(x); if (!t) return ''; const d = new Date(t), n = new Date(); const same = d.toDateString() === n.toDateString(); return isFinished(x) ? '' : same ? '<span class="bd" style="background:var(--p);color:#fff">HOY</span>' : ''; };
 
 // wk = nombre del trabajador conectado. Ya no se guarda en una marca del navegador:
 // sale de su cuenta real (función my_worker_name en Supabase).
@@ -163,8 +171,8 @@ async function loadAll(force = false) {
     const nextPlans = Array.isArray(data?.plans) ? data.plans : [];
 
     const snap = JSON.stringify({ nextReqs, nextPlans });
-    reqs = nextReqs;
-    plans = nextPlans;
+    reqs = nextReqs.slice().sort(sortVisits);
+    plans = nextPlans.slice().sort(sortVisits);
     if (force || (snap !== lastSnap && !isTyping())) {
       lastSnap = snap;
       render();
@@ -238,15 +246,15 @@ function render() {
     const telHref = String(r.phone || '').replace(/[^+\d]/g, '');
     let pinUi = '';
     if (r.st === 'done') {
-      pinUi = `<p style="color:var(--s);font-weight:800">✅ Completado (${esc(r.startedAt || '')} – ${esc(r.endedAt || '')})</p>`;
+      pinUi = `<p style="color:var(--s);font-weight:800">✅ Completado (${esc(r.startedOn || '')} ${esc(r.startedAt || '')} – ${esc(r.endedAt || '')})</p>`;
     } else if (r.st === 'ongoing') {
-      pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde las ${esc(r.startedAt || '')}</p>
+      pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde ${esc(r.startedOn || '')} ${esc(r.startedAt || '')}</p>
         <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkReqPin('${r.id}','out')">Finalizar</button></div>`;
     } else {
       pinUi = `<div class="row" style="margin-top:.6rem"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Entrada (4 dígitos)" value="${esc(pinDrafts[kIn] || '')}" oninput="pinDrafts['${kIn}']=this.value"><button type="button" class="btn s" onclick="checkReqPin('${r.id}','in')">Iniciar servicio</button></div>`;
     }
     return `<div class="card">
-      <div class="row" style="justify-content:space-between"><span class="bd">${ST[r.st] || r.st}</span><span class="mut">Solicitud individual</span></div>
+      <div class="row" style="justify-content:space-between"><span class="bd">${ST[r.st] || r.st}</span> ${dayTag(r)}<span class="mut">Solicitud individual</span></div>
       <div class="row" style="justify-content:space-between;margin:.4rem 0">
         <p style="font-size:1.1rem;margin:0"><b>${esc(r.cli || 'Cliente')}${r.companionName ? ' + ' + esc(r.companionName) : ''}</b> · ${esc(r.phone || '')}</p>
         ${telHref ? `<a class="btn g" style="min-height:36px;padding:.2rem .75rem;font-size:.9rem" href="tel:${telHref}">📞 Llamar</a>` : ''}
@@ -263,15 +271,15 @@ function render() {
     const kOut = 'plan_out_' + p.id;
     let pinUi = '';
     if (p.wSt === 'done') {
-      pinUi = `<p style="color:var(--s);font-weight:800">✅ Plan completado (${esc(p.startedAt || '')} – ${esc(p.endedAt || '')})</p>`;
+      pinUi = `<p style="color:var(--s);font-weight:800">✅ Plan completado (${esc(p.startedOn || '')} ${esc(p.startedAt || '')} – ${esc(p.endedAt || '')})</p>`;
     } else if (p.wSt === 'ongoing') {
-      pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde las ${esc(p.startedAt || '')}</p>
+      pinUi = `<p style="color:var(--p);font-weight:800">🟢 En curso desde ${esc(p.startedOn || '')} ${esc(p.startedAt || '')}</p>
         <div class="row"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Salida (4 dígitos)" value="${esc(pinDrafts[kOut] || '')}" oninput="pinDrafts['${kOut}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin('${p.id}','out')">Finalizar</button></div>`;
     } else if (p.hasPin) {
       pinUi = `<div class="row" style="margin-top:.6rem"><input class="grow" inputmode="numeric" maxlength="4" placeholder="PIN de Entrada (4 dígitos)" value="${esc(pinDrafts[kIn] || '')}" oninput="pinDrafts['${kIn}']=this.value"><button type="button" class="btn s" onclick="checkPlanPin('${p.id}','in')">Iniciar plan</button></div>`;
     }
     return `<div class="card">
-      <div class="row" style="justify-content:space-between"><span class="bd">🤝 Plan conjunto</span><span class="mut">${p.h || 1} h</span></div>
+      <div class="row" style="justify-content:space-between"><span class="bd">🤝 Plan conjunto</span> ${dayTag(p)}<span class="mut">${p.h || 1} h</span></div>
       <p style="font-size:1.1rem;margin:.4rem 0"><b>${esc(p.t?.es || p.t || 'Plan')}</b></p>
       <p class="mut" style="margin:.2rem 0">👥 ${(p.m || []).map(esc).join(' + ')}</p>
       <p class="mut" style="margin:.2rem 0">📅 ${esc(p.w || '')}</p>
